@@ -1,17 +1,23 @@
 import { useEffect } from 'react';
 import { toCss } from '../core/physics.ts';
 import { starlight } from '../core/spectrum.ts';
+import { joinPath } from '../github/explore.ts';
 import { COMMIT, SOURCE, VERSION } from '../version.ts';
 import { Atlas } from './Atlas.tsx';
+import { Explorer } from './Explorer.tsx';
 import { Intro } from './Intro.tsx';
 import { Panel, ShareButtons } from './Panel.tsx';
-import { Search } from './Search.tsx';
+import { ProfileStory } from './ProfileStory.tsx';
+import { Loading, Search } from './Search.tsx';
 import { Stage } from './Stage.tsx';
 import { useStore } from './store.ts';
 import { Timeline } from './Timeline.tsx';
+import { Voyage } from './Voyage.tsx';
 
 export function App() {
   const intro = useStore((s) => s.intro);
+  const exploration = useStore((s) => s.exploration);
+  const flight = useStore((s) => s.flight);
   const drawing = useStore((s) => s.drawing);
   const showIntro = useStore((s) => s.showIntro);
   const setAtlasOpen = useStore((s) => s.setAtlasOpen);
@@ -30,15 +36,18 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const title = exploration
+      ? `${exploration.target} · ${exploration.mode === 'map' ? 'Code map' : exploration.mode === 'profile' ? 'Account story' : 'Galaxy'}`
+      : repo;
     document.title =
-      !intro && repo ? `${repo} – Main Sequence` : 'Main Sequence – Every repository is a star';
-  }, [intro, repo]);
+      !intro && title ? `${title} – Main Sequence` : 'Main Sequence – Every repository is a star';
+  }, [intro, repo, exploration]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      const { atlasOpen, intro, toggle } = useStore.getState();
-      if (event.key !== ' ' || atlasOpen || intro) return;
+      const { atlasOpen, intro, toggle, exploration, pending, flight } = useStore.getState();
+      if (event.key !== ' ' || atlasOpen || intro || exploration || pending || flight) return;
       if (target.closest('input, button, a')) return;
       event.preventDefault();
       toggle();
@@ -48,8 +57,8 @@ export function App() {
   }, []);
 
   return (
-    <div className="app" data-view={intro ? 'intro' : 'star'}>
-      <Stage />
+    <div className="app" data-view={exploration?.mode ?? (intro ? 'intro' : 'star')}>
+      {repo && <Stage />}
       <header className="masthead">
         <button
           type="button"
@@ -68,8 +77,23 @@ export function App() {
         </nav>
       </header>
       <main>
-        {intro ? <Intro /> : <Panel />}
-        {drawing !== 'ok' && (
+        {exploration?.mode === 'profile' ? (
+          <ProfileStory key={exploration.target} view={exploration} />
+        ) : exploration ? (
+          <Explorer
+            key={
+              exploration.mode === 'map'
+                ? joinPath(exploration.target, exploration.path)
+                : exploration.target
+            }
+            view={exploration}
+          />
+        ) : intro ? (
+          <Intro />
+        ) : (
+          <Panel />
+        )}
+        {!exploration && drawing !== 'ok' && (
           <p className="notice" role="alert">
             {drawing === 'unsupported'
               ? 'This browser cannot draw the star, because WebGL 2 is turned off. The timeline and the readings still work.'
@@ -77,7 +101,8 @@ export function App() {
           </p>
         )}
       </main>
-      {intro ? <Colophon /> : <Timeline />}
+      {!exploration && (intro ? <Colophon /> : <Timeline />)}
+      {flight ? <Voyage flight={flight} /> : <Loading />}
       <Atlas />
     </div>
   );

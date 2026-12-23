@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 import manifest from '../package.json' with { type: 'json' };
 import { mockGitHub } from './github.ts';
 
-const field = (page: Page) => page.getByRole('textbox', { name: 'GitHub repository' });
+const field = (page: Page) => page.getByRole('textbox', { name: 'GitHub username or repository' });
 const slider = (page: Page) => page.getByRole('slider');
 const name = (page: Page) => page.getByRole('heading', { level: 1 });
 
@@ -13,7 +13,7 @@ test.beforeEach(({ page }) => mockGitHub(page));
 test.describe('finding a star', () => {
   test('observes any repository, from its name or its address', async ({ page }) => {
     await page.goto('./');
-    await expect(name(page)).toHaveText('Every repository is a star');
+    await expect(name(page)).toHaveText('Your GitHub galaxy');
     await field(page).fill('https://github.com/someone/something');
     await field(page).press('Enter');
     await expect(name(page)).toHaveText('something');
@@ -24,13 +24,13 @@ test.describe('finding a star', () => {
   test('explains what is wrong, and keeps what was typed', async ({ page }) => {
     await page.goto('./');
     const attempts = {
-      nonsense: 'Write a repository as owner/name',
+      'not a user': 'Enter a GitHub username',
       'someone/nowhere': 'no public repository named someone/nowhere',
       'someone/limited': 'Try again in 10 min',
     };
     for (const [input, message] of Object.entries(attempts)) {
       await field(page).fill(input);
-      await page.getByRole('button', { name: 'Observe' }).click();
+      await page.getByRole('button', { name: 'Explore' }).click();
       await expect(page.getByRole('status')).toContainText(message);
       await expect(field(page)).toHaveValue(input);
       await expect(field(page)).toBeFocused();
@@ -50,7 +50,7 @@ test.describe('finding a star', () => {
     await page.goto('./?repo=atom/atom');
     await expect(name(page)).toHaveText('atom');
     await page.getByRole('button', { name: 'Main Sequence, home' }).click();
-    await expect(name(page)).toHaveText('Every repository is a star');
+    await expect(name(page)).toHaveText('Your GitHub galaxy');
     await page.goBack();
     await expect(name(page)).toHaveText('atom');
   });
@@ -75,6 +75,41 @@ test.describe('the timeline', () => {
     await expect(page.getByRole('heading', { name: 'Pulsar' })).toBeVisible();
     await page.keyboard.press('Home');
     await expect(slider(page)).toHaveAttribute('aria-valuetext', /Nebula$/);
+  });
+
+  test('keeps the spectrum and its dates inside the page margins at the last commit', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./?repo=sveltejs/svelte');
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect
+        .poll(() =>
+          slider(page).evaluate((element) => {
+            const band = element.getBoundingClientRect();
+            const left = document.querySelector('.play')?.getBoundingClientRect().left ?? 0;
+            const years = [...document.querySelectorAll('.years span')];
+            return (
+              left >= 18 &&
+              Math.abs(innerWidth - band.right - left) < 1 &&
+              years.length > 0 &&
+              years.every((year) => year.getBoundingClientRect().right <= band.right + 1)
+            );
+          }),
+        )
+        .toBe(true);
+    }
+  });
+
+  test('keeps the dates on screen in the README animation', async ({ page }) => {
+    await page.setViewportSize({ width: 1080, height: 608 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./?repo=atom/atom');
+    await slider(page).press('Home');
+    await expect(page.locator('.years')).toBeInViewport({ ratio: 1 });
+    await slider(page).press('End');
+    await expect(page.locator('.years')).toBeInViewport({ ratio: 1 });
   });
 
   test('jumps to an event', async ({ page }) => {

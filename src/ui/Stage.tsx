@@ -13,7 +13,7 @@ const WELCOME = 2.6;
 /** Draws one frame. */
 type View = (delta: number) => void;
 
-/** Owns the canvas and the only animation loop of the app. */
+/** Owns the canvas and the playback clock. */
 export function Stage() {
   const host = useRef<HTMLDivElement>(null);
   const names = useRef(new Map<string, HTMLElement>());
@@ -31,9 +31,12 @@ export function Stage() {
       // After a hidden tab or a long task, resume instead of jumping ahead.
       const delta = Math.min(0.1, (now - previous) / 1000);
       previous = now;
-      const { advance, drawing } = useStore.getState();
+      const { advance, drawing, exploration, atlasOpen, pending, flight } = useStore.getState();
+      if (exploration || atlasOpen || pending) return;
+      // Warm the shaders once, then leave the GPU free until the final approach.
+      if (flight?.rendered && flight.approach === 0) return;
       // Do not start the story before there is something to see.
-      if (view.current || drawing !== 'ok') advance(delta);
+      if (!flight && (view.current || drawing !== 'ok')) advance(delta);
       view.current?.(delta);
     });
     return () => cancelAnimationFrame(frame);
@@ -130,7 +133,9 @@ function createView(
   canvas.addEventListener('pointerdown', onMove);
   canvas.addEventListener('pointerleave', onLeave);
 
-  const resize = () => engine.resize(host.clientWidth, host.clientHeight);
+  const resize = () => {
+    if (host.clientWidth && host.clientHeight) engine.resize(host.clientWidth, host.clientHeight);
+  };
   const observer = new ResizeObserver(resize);
   observer.observe(host);
   resize();
@@ -139,13 +144,14 @@ function createView(
   let hovering = false;
   let welcomed = '';
   const view = (delta: number) => {
-    const { life, time, intro } = useStore.getState();
+    const { life, time, intro, flight } = useStore.getState();
     if (!life) return;
     if (loaded !== life) {
       engine.load(life);
       loaded = life;
     }
-    engine.render(stateAt(life, time), delta);
+    engine.render(stateAt(life, time), delta, flight?.approach);
+    if (flight) flight.rendered = true;
     if (!canvas.dataset.ready) canvas.dataset.ready = 'true';
 
     const planets = engine.screenPlanets().filter((planet) => !planet.hidden);

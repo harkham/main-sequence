@@ -31,7 +31,10 @@ async function open(page: Page, query: string) {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(`./?${query}`);
   await page.addStyleTag({ content: '.masthead, main, .timeline { display: none }' });
-  await page.locator('.stage canvas[data-ready]').waitFor({ timeout: 120_000 });
+  // The first WebGL frame starts a CSS fade. Measure the shader at full opacity.
+  await expect(page.locator('.stage canvas[data-ready]')).toHaveCSS('opacity', '1', {
+    timeout: 120_000,
+  });
   return errors;
 }
 
@@ -64,3 +67,22 @@ for (const [ending, query] of [
     expect(errors).toEqual([]);
   });
 }
+
+test('flies from a galaxy into the WebGL scene before the first commit', async ({ page }) => {
+  // The atlas has the actual history of atom/atom. Only the account needs a fixture.
+  await page.route('https://api.github.com/users/atom/repos?*', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: [
+        { name: 'atom', full_name: 'atom/atom', language: 'JavaScript', stargazers_count: 1000 },
+      ],
+    }),
+  );
+  await page.goto('./?galaxy=atom');
+  await page.getByRole('button', { name: 'Open atom · Commit history' }).click();
+  await expect(page.locator('.voyage canvas')).toBeVisible();
+  await expect(page.locator('.stage canvas[data-ready]')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('.voyage')).toBeHidden({ timeout: 15_000 });
+  await expect(page.locator('.caption h2')).toHaveText('Nebula');
+  await expect(page).toHaveURL(/\?repo=atom\/atom$/);
+});

@@ -29,51 +29,65 @@ export interface FetchOptions {
   token?: string;
   signal?: AbortSignal;
   sleep?: (ms: number) => Promise<void>;
-  onPreparing?: () => void;
+  onPreparing?: (delay: number) => void;
+  onReading?: () => void;
+  onHeaders?: (headers: Headers) => void;
 }
 
 const API = 'https://api.github.com';
 /** GitHub computes statistics on demand, and answers 202 until they are ready. */
 const RETRY_DELAYS = [1500, 2500, 4000, 6000, 8000, 10_000];
 
-export async function fetchRepo(repo: string, options: FetchOptions = {}): Promise<RawRepo> {
+export async function githubRequest(path: string, target: string, options: FetchOptions) {
+  const request = options.fetch ?? fetch;
+  let response: Response;
+  try {
+    response = await request(`${API}${path}`, {
+      ...(options.signal && { signal: options.signal }),
+      headers: {
+        accept: 'application/vnd.github+json',
+        ...(options.token && { authorization: `Bearer ${options.token}` }),
+      },
+    });
+  } catch (cause) {
+    if (options.signal?.aborted) throw cause;
+    throw new ObservationError(
+      'network',
+      'GitHub cannot be reached. Check your connection, then try again.',
+    );
+  }
+  options.onHeaders?.(response.headers);
+  if (response.ok) return response;
+  throw failure(target, response);
+}
+
+export async function fetchRepo(
+  repo: string,
+  options: FetchOptions = {},
+  prepared?: Blob | null,
+  known?: RepoResponse,
+): Promise<RawRepo> {
   const { sleep = (ms) => new Promise((done) => setTimeout(done, ms)) } = options;
-  const doFetch = options.fetch ?? fetch;
 
   let name = repo;
-  const get = async (path: string): Promise<Response> => {
-    let response: Response;
-    try {
-      response = await doFetch(`${API}/repos/${name}${path}`, {
-        ...(options.signal && { signal: options.signal }),
-        headers: {
-          accept: 'application/vnd.github+json',
-          ...(options.token && { authorization: `Bearer ${options.token}` }),
-        },
-      });
-    } catch (cause) {
-      if (options.signal?.aborted) throw cause;
-      throw new ObservationError(
-        'network',
-        'GitHub cannot be reached. Check your connection, then try again.',
-      );
-    }
-    if (response.ok) return response;
-    throw failure(repo, response);
-  };
+  const get = (path: string) => githubRequest(`/repos/${name}${path}`, repo, options);
 
   // Ask for the repository first: if it does not exist, one request is enough.
-  const info = (await (await get('')).json()) as RepoResponse;
+  const info = known ?? ((await (await get('')).json()) as RepoResponse);
   // Repositories get renamed. The old name costs one more request each time.
   name = info.full_name;
+  options.onReading?.();
 
   const stats = async (): Promise<ContributorStats[]> => {
     for (const delay of [0, ...RETRY_DELAYS]) {
       if (delay > 0) {
-        options.onPreparing?.();
+        options.onPreparing?.(delay);
         await sleep(delay);
       }
-      const response = await get('/stats/contributors');
+      const response =
+        prepared && delay === 0 && name.toLowerCase() === repo.toLowerCase()
+          ? new Response(prepared)
+          : await get('/stats/contributors');
       if (response.status === 204) break;
       if (response.status === 200) {
         const body: unknown = await response.json();
@@ -120,6 +134,9 @@ async function countCommits(get: (path: string) => Promise<Response>): Promise<n
 
 function failure(repo: string, response: Response): ObservationError {
   if (response.status === 404 || response.status === 451) {
+    if (!repo.includes('/')) {
+      return new ObservationError('missing', `GitHub has no public account named ${repo}.`);
+    }
     return new ObservationError(
       'missing',
       `GitHub has no public repository named ${repo}. Check the spelling, or pick another one.`,
@@ -133,7 +150,7 @@ function failure(repo: string, response: Response): ObservationError {
     return new ObservationError(
       'limited',
       spent && minutes > 0
-        ? `GitHub allows 60 anonymous requests an hour, and they are all used. Try again in ${minutes} min, or open a star from the atlas.`
+        ? `This network has used GitHub’s 60 anonymous requests for the hour. Try again in ${minutes} min, or open a star from the atlas.`
         : 'GitHub asks to slow down. Try again in a minute, or open a star from the atlas.',
     );
   }

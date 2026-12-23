@@ -225,16 +225,13 @@ main > * > *,
   max-width: 46ch;
   padding: 8px 4px 0;
   font-size: 0.9375rem;
-  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+  color: #fff;
+  font-weight: 550;
 }
 
 .status:empty {
   display: none;
-}
-
-.status[data-error="true"] {
-  color: #fff;
-  font-weight: 550;
 }
 
 /* Introduction */
@@ -262,12 +259,45 @@ main {
 }
 
 .intro > p {
-  max-width: 42ch;
-  margin: 26px 0 28px;
+  max-width: 36ch;
+  text-shadow: 0 1px 5px #000;
+  margin: 26px 0 20px;
   font-size: 1.1875rem;
   color: var(--ink-soft);
 }
 
+.intro .example-profile {
+  color: var(--starlight);
+  font-weight: 650;
+}
+.play-profile {
+  margin-top: 12px;
+  font-size: 0.92rem;
+}
+.owner button {
+  padding: 0;
+  color: var(--ink-soft);
+  font-weight: 550;
+  min-height: 36px;
+  border-bottom: 2px solid transparent;
+}
+.owner button:hover {
+  color: var(--starlight);
+  border-color: currentColor;
+}
+.owner {
+  font-size: 1.125rem;
+  color: var(--ink-soft);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.owner button {
+  font-size: 0.9375rem;
+  text-shadow: 0 0 4px #000;
+}
 .intro ul {
   display: flex;
   flex-wrap: wrap;
@@ -318,11 +348,6 @@ main {
   width: fit-content;
 }
 
-.owner {
-  font-size: 1.125rem;
-  color: var(--ink-soft);
-}
-
 .owner a {
   text-decoration: none;
 }
@@ -339,7 +364,8 @@ main {
   font-variation-settings: "wdth" var(--width);
   line-height: 0.95;
   letter-spacing: -0.035em;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   margin: 2px 0 0 -0.04em;
 }
 
@@ -424,7 +450,7 @@ main {
   z-index: 1;
   display: flex;
   gap: 20px;
-  padding: 0 0 14px var(--gutter);
+  padding: 0 var(--gutter) 14px;
 }
 
 .play {
@@ -478,7 +504,7 @@ main {
 .playhead {
   position: absolute;
   inset: 0;
-  transform: translateX(calc(var(--progress) * 100%));
+  transform: translateX(clamp(1px, var(--progress) * 100%, 100% - 1px));
 }
 
 .playhead::before {
@@ -545,6 +571,7 @@ main {
 }
 
 .years span {
+  font-variant-numeric: tabular-nums;
   position: absolute;
   top: 6px;
   white-space: nowrap;
@@ -723,16 +750,18 @@ main {
   }
 
   .intro h1 {
+    text-shadow: 0 2px 14px #000b;
     font-size: clamp(2.9rem, 13vw, 6rem);
   }
 
   .intro > p {
-    margin: 16px 0 18px;
+    margin: 16px 0 12px;
     font-size: 1.0625rem;
   }
 
   /* Small, and right on the star. */
-  .owner {
+  .owner,
+  .owner button {
     color: var(--ink);
     text-shadow:
       0 0 3px #000,
@@ -830,6 +859,18 @@ main {
   }
 }
 
+@media (min-aspect-ratio: 1 / 1) and (min-height: 761px) and (max-height: 840px) {
+  .caption {
+    min-height: 6.4rem;
+    margin-top: 14px;
+  }
+
+  .date,
+  .fate {
+    margin-top: 12px;
+  }
+}
+
 @media (min-aspect-ratio: 1 / 1) and (max-height: 760px) {
   .name {
     font-size: clamp(2.4rem, calc(48vw / var(--length)), 5.6rem);
@@ -845,8 +886,87 @@ main {
   }
 }
 
+@media (min-width: 721px) and (max-height: 680px) {
+  .masthead {
+    padding-block: 10px;
+  }
+
+  .panel {
+    padding-block: 0 6px;
+  }
+
+  .date,
+  .fate {
+    margin-top: 8px;
+  }
+
+  .caption {
+    min-height: 5.8rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stage canvas {
     transition: none;
+  }
+}
+
+.loading {
+  width: min(390px, calc(100vw - 32px));
+  padding: 30px 24px 24px;
+  color: var(--ink);
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 0%, #20283e, #0b0e18 72%);
+  border: 1px solid var(--veil);
+  border-radius: 20px;
+  box-shadow: 0 30px 80px #0009;
+}
+.loading::backdrop {
+  background: rgb(0 3 12 / 0.66);
+  backdrop-filter: blur(6px);
+}
+.loading h2 {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.loading p {
+  margin: 6px 0 20px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.orbit {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 22px;
+  border-radius: 50%;
+  border: 1px solid #ffffff47;
+  animation: revolve 1.65s linear infinite;
+}
+.orbit::before,
+.orbit::after {
+  content: "";
+  position: absolute;
+  inset: 18px;
+  border-radius: 50%;
+  background: var(--starlight);
+  box-shadow:
+    0 0 13px var(--starlight),
+    0 0 38px var(--starlight),
+    inset 2px 2px 6px white;
+}
+.orbit::after {
+  inset: -4px auto auto 24px;
+  width: 8px;
+  height: 8px;
+}
+@keyframes revolve {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit {
+    animation: none;
   }
 }

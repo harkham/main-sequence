@@ -150,7 +150,7 @@ export function Timeline() {
         </div>
         <div className="years" aria-hidden="true">
           {years.map((tick) => (
-            <span key={tick.label} style={{ left: percent(tick.at) }}>
+            <span key={tick.label} style={{ left: `min(${percent(tick.at)}, 100% - 4ch)` }}>
               {tick.label}
             </span>
           ))}

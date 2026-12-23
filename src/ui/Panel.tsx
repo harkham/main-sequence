@@ -4,6 +4,7 @@ import { dateOfWeek, formatMonth } from '../core/format.ts';
 import { BIRTH, BURN } from '../core/life.ts';
 import { captionAt, forecast, readings } from '../core/narrative.ts';
 import { slugOf } from '../github/atlas.ts';
+import { demoStar } from '../github/demo.ts';
 import { displayRadius } from '../render/direction.ts';
 import { useStore } from './store.ts';
 
@@ -11,6 +12,7 @@ import { useStore } from './store.ts';
 export function Panel() {
   const life = useStore((s) => s.life);
   const star = useStore((s) => s.star);
+  const observe = useStore((s) => s.observe);
   const stopCommits = useStore((s) => s.stopCommits);
   const resumeCommits = useStore((s) => s.resumeCommits);
   const name = useRef<HTMLHeadingElement>(null);
@@ -34,7 +36,17 @@ export function Panel() {
     <article className="panel">
       <p className="owner">
         <a href={`https://github.com/${history.repo}`}>{owner}</a>
+        <button type="button" onClick={() => void observe(history.repo, { mode: 'map' })}>
+          Code map
+        </button>
+        <button
+          type="button"
+          onClick={() => void observe(owner, { mode: 'galaxy', recorded: history === demoStar })}
+        >
+          Galaxy
+        </button>
       </p>
+      {history === demoStar && <p className="eyebrow">Demo · v0.1.0</p>}
       <h1
         className="name"
         ref={name}
@@ -87,7 +99,7 @@ export function Panel() {
 export function ShareButtons() {
   const life = useStore((s) => s.life);
   const [copied, setCopied] = useState(false);
-  if (!life) return null;
+  const exploration = useStore((s) => s.exploration);
 
   const copy = async () => {
     try {
@@ -99,6 +111,7 @@ export function ShareButtons() {
     }
   };
   const save = () => {
+    if (!life) return;
     const url = URL.createObjectURL(new Blob([renderCard(life)], { type: 'image/svg+xml' }));
     const link = document.createElement('a');
     link.href = url;
@@ -108,9 +121,11 @@ export function ShareButtons() {
   };
   return (
     <>
-      <button type="button" onClick={save} title="An SVG portrait for your README">
-        Save card
-      </button>
+      {!exploration && life && (
+        <button type="button" onClick={save} title="An SVG portrait for your README">
+          Save card
+        </button>
+      )}
       <button type="button" onClick={copy}>
         <span aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</span>
       </button>

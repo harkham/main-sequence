@@ -1,0 +1,327 @@
+.app[data-view="profile"] {
+  grid-template-rows: auto 1fr;
+  background: radial-gradient(ellipse at 60% 48%, #0c1932, #01030b 68%);
+  --starlight: #b4d6ff;
+}
+[data-view="profile"] .stage {
+  display: none;
+}
+[data-view="profile"] main {
+  align-items: stretch;
+  padding: 0;
+}
+[data-view="profile"] .masthead {
+  background: linear-gradient(#03050dd1, transparent);
+}
+.story {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  min-height: 520px;
+  overflow-wrap: anywhere;
+}
+.scene {
+  position: absolute;
+  inset: -100px 0 0;
+  overflow: clip;
+  isolation: isolate;
+}
+.swirl,
+.particles {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+.swirl {
+  transform-origin: 0 0;
+  width: 1024px;
+  height: 1024px;
+  mix-blend-mode: screen;
+
+  filter: saturate(1.3);
+}
+.particles {
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: screen;
+}
+.story-star {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  will-change: transform;
+}
+.story-star::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px solid var(--tint);
+  border-radius: 50%;
+  opacity: 0;
+}
+.story-star:is(:hover, :focus-visible, [data-focus="true"])::after {
+  opacity: 0.78;
+}
+.story-star span {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  translate: -50% 0;
+  max-width: min(38vw, 180px);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  padding: 2px 6px;
+  background: #030713bf;
+  border-radius: 6px;
+  font-weight: 550;
+  text-shadow: 0 1px 5px #000;
+  opacity: 0;
+}
+.story-star[data-label="true"] span,
+.story-star:hover span,
+.story-star:focus-visible span {
+  opacity: 1;
+}
+.story-star[data-focus="true"] span {
+  font-size: 1rem;
+}
+.story-info {
+  position: absolute;
+  left: 0;
+  inset-block: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 38%;
+  padding: 0 4vw 10vh var(--gutter);
+  background: linear-gradient(90deg, #01030bf0, #01030b8a 64%, transparent);
+  text-shadow: 0 2px 10px #000;
+  pointer-events: none;
+}
+.story-info h1 {
+  font-size: clamp(2rem, 4vw, 4.35rem);
+  line-height: 1;
+  margin: 10px 0 12px;
+  font-weight: 770;
+  letter-spacing: -0.05em;
+}
+.story .eyebrow {
+  color: var(--accent);
+}
+.totals,
+.language,
+.recap li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.totals {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+  flex-wrap: wrap;
+  gap: 3px 14px;
+}
+.totals b {
+  color: white;
+}
+.partial {
+  font-size: 0.875rem;
+}
+.milestone,
+.recap {
+  margin-top: clamp(26px, 6vh, 80px);
+}
+.when {
+  color: var(--accent);
+  font-size: clamp(1.25rem, 2.1vw, 2.4rem);
+  letter-spacing: -0.03em;
+  font-weight: 650;
+}
+.event-kind,
+.language,
+.recap {
+  font-size: 1rem;
+  color: #d5ddf0;
+}
+.event-kind {
+  margin-top: 14px;
+}
+.milestone button {
+  pointer-events: auto;
+  padding: 0;
+  text-align: left;
+  font-size: clamp(1.5rem, 2.6vw, 2.9rem);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  font-weight: 700;
+  margin: 4px 0 10px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.milestone button span {
+  font-weight: 450;
+  color: var(--accent);
+  font-size: 0.7em;
+}
+.milestone button:hover {
+  color: var(--accent);
+}
+.language .dot {
+  color: var(--accent);
+}
+.recap ul {
+  margin-top: 16px;
+  max-width: 250px;
+}
+.recap li {
+  margin-block: 5px;
+}
+.recap b {
+  margin-left: auto;
+  color: white;
+}
+.story-controls {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 30px var(--gutter) 22px;
+  background: linear-gradient(transparent, #01030bed 55%);
+}
+.story-controls .play {
+  background: var(--accent);
+}
+.story-track {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  padding: 4px 0;
+}
+.ticks {
+  position: relative;
+  height: 20px;
+  margin-inline: 7px;
+  pointer-events: none;
+}
+.ticks i {
+  width: 2px;
+  position: absolute;
+  bottom: 0;
+  border-radius: 2px;
+}
+.story-track input {
+  width: 100%;
+  cursor: pointer;
+  margin: 0;
+  display: block;
+  appearance: none;
+  height: 22px;
+  background:
+    linear-gradient(to right, var(--accent) var(--position), #39455c var(--position)) center /
+    calc(100% - 14px) 3px no-repeat;
+  accent-color: var(--accent);
+}
+.story-track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+}
+.dates {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.81rem;
+  color: #c5d1e6;
+  padding: 0 5px;
+}
+.explore-all {
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .milestone,
+  .recap {
+    animation: report 0.35s ease-out;
+  }
+}
+@keyframes report {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 759px) {
+  .story {
+    min-height: 430px;
+  }
+  .scene {
+    inset: -124px 0 0;
+  }
+  .story-info {
+    padding: 8px var(--gutter) 0;
+    width: 100%;
+    justify-content: flex-start;
+    background: linear-gradient(#01030b80, transparent 35%);
+  }
+  .story-info h1 {
+    font-size: clamp(1.7rem, 7.4vw, 2.2rem);
+    margin: 4px 0;
+  }
+  .story-info .eyebrow,
+  .language,
+  .recap ul {
+    display: none;
+  }
+  .totals {
+    font-size: 0.875rem;
+  }
+  .milestone,
+  .recap {
+    position: absolute;
+    inset: auto calc(var(--gutter) + 134px) 96px var(--gutter);
+    margin: 0;
+    text-align: left;
+    text-shadow: 0 1px 6px #000;
+  }
+  .milestone button {
+    font-size: 1.32rem;
+    margin-bottom: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .event-kind,
+  .when {
+    font-size: 0.85rem;
+    margin-top: 1px;
+  }
+  .story-controls {
+    gap: 12px;
+    padding: 10px var(--gutter) 14px;
+  }
+  .story .explore-all {
+    position: absolute;
+    right: var(--gutter);
+    bottom: calc(100% + 8px);
+    padding: 0 10px;
+    font-size: 0.82rem;
+  }
+  .story-star span {
+    font-size: 0.75rem;
+  }
+  .dates {
+    font-size: 0.75rem;
+  }
+}

@@ -1,0 +1,77 @@
+body:has(.voyage[open]) {
+  overflow: hidden;
+}
+.app:has(.voyage) .stage canvas {
+  transition: none;
+}
+.voyage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  opacity: 0;
+  color: white;
+  overflow: hidden;
+  --starlight: #b7d6ff;
+}
+.voyage::backdrop {
+  background: transparent;
+}
+.voyage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.flight-caption {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  padding: 15vh 16px 5vh;
+  text-shadow: 0 2px 12px #000;
+  background: linear-gradient(transparent, #01030bee);
+  opacity: var(--caption, 0);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.flight-caption h2 {
+  margin: 6px auto;
+  font-size: clamp(1.35rem, 3vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.flight-caption [role="status"] {
+  min-height: 3em;
+  color: var(--ink-soft);
+}
+.flight-controls {
+  opacity: var(--caption, 0);
+  position: absolute;
+  right: var(--gutter);
+  top: max(18px, env(safe-area-inset-top));
+  display: flex;
+  gap: 8px;
+}
+.flight-controls .quiet {
+  font-size: 0.9rem;
+  background: #101725d9;
+  border: 1px solid #ffffff3d;
+}
+.flight-controls .quiet:hover {
+  background: var(--starlight);
+}
+@media (max-height: 520px) {
+  .flight-caption {
+    padding-bottom: 0;
+    font-size: 0.8rem;
+  }
+  .flight-caption h2 {
+    font-size: 1.15rem;
+  }
+}

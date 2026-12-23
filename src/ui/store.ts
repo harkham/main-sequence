@@ -1,11 +1,39 @@
 import { create } from 'zustand';
 import { BIRTH, BURN, buildLife, type Life, type StarState, stateAt } from '../core/life.ts';
 import type { AtlasEntry } from '../github/atlas.ts';
-import { ObservationError, parseRepo } from '../github/client.ts';
-import { loadAtlas, loadHistory } from '../github/source.ts';
+import { parseRepo } from '../github/client.ts';
+import { demoStar } from '../github/demo.ts';
+import { type Exploration, parseOwner } from '../github/explore.ts';
+import {
+  loadAtlas,
+  loadDirectory,
+  loadGalaxy,
+  loadHistory,
+  loadProfile,
+} from '../github/source.ts';
+import { type Flight, planFlight } from './flight.ts';
 
 export const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export type Mode = 'repo' | Exploration['mode'];
+
+interface Destination {
+  mode?: Mode;
+  path?: string;
+  more?: boolean;
+  recorded?: boolean;
+  stopNow?: boolean;
+  push?: boolean;
+}
+
+export interface Pending {
+  target: string;
+  mode: Mode;
+  loaded?: number;
+  reading?: boolean;
+  retryAt?: number | null;
+}
 
 export interface Store {
   life: Life | null;
@@ -17,14 +45,17 @@ export interface Store {
   intro: boolean;
   atlasOpen: boolean;
   atlas: AtlasEntry[];
-  /** The repository being fetched, if any. */
-  pending: { repo: string; preparing: boolean } | null;
+  exploration: Exploration | null;
+  pending: Pending | null;
+  flight: Flight | null;
+  finishFlight(): void;
   error: string | null;
   /** Whether the 3D view works, and if not, why. */
   drawing: 'ok' | 'unsupported' | 'failed';
 
   start(): Promise<void>;
-  observe(input: string, options?: { stopNow?: boolean; push?: boolean }): Promise<void>;
+  observe(input: string, options?: Destination): Promise<boolean>;
+  cancel(): void;
   seek(time: number): void;
   toggle(): void;
   advance(delta: number): void;
@@ -39,11 +70,25 @@ let request: AbortController | undefined;
 let sinceText = 0;
 let started = false;
 
-function writeUrl(repo: string | null, stopNow: boolean, push: boolean) {
+function writeUrl(query: string, push: boolean) {
   const url = new URL(window.location.href);
-  url.search = repo ? `?repo=${repo}${stopNow ? '&stop' : ''}` : '';
+  url.search = query;
   if (url.href === window.location.href) return;
   window.history[push ? 'pushState' : 'replaceState'](null, '', url);
+}
+
+function currentQuery({ intro, exploration, life }: Store): string {
+  if (intro) return '';
+  if (exploration) {
+    const { mode, target } = exploration;
+    const path =
+      mode === 'map' && exploration.path ? `&path=${encodeURIComponent(exploration.path)}` : '';
+    const recorded = exploration.mode !== 'map' && exploration.recorded;
+    return `?${mode}=${target}${path}${recorded ? '&demo' : ''}`;
+  }
+  return life
+    ? `?repo=${life.history.repo}${life.history === demoStar ? '&demo' : ''}${life.hypothetical ? '&stop' : ''}`
+    : '';
 }
 
 export const useStore = create<Store>()((set, get) => {
@@ -58,6 +103,12 @@ export const useStore = create<Store>()((set, get) => {
     intro: true,
     atlasOpen: false,
     atlas: [],
+    exploration: null,
+    flight: null,
+    finishFlight() {
+      get().flight?.skip();
+      set({ flight: null });
+    },
     pending: null,
     error: null,
     drawing: 'ok',
@@ -65,59 +116,114 @@ export const useStore = create<Store>()((set, get) => {
     async start() {
       if (started) return;
       started = true;
-      const atlas = await loadAtlas();
-      set({ atlas });
+      void loadAtlas().then((atlas) => set({ atlas }));
       const open = async () => {
         const params = new URLSearchParams(window.location.search);
-        const repo = params.get('repo');
-        if (repo)
-          await get().observe(repo, {
+        const mode = (['repo', 'map', 'galaxy', 'profile'] as const).find((key) => params.has(key));
+        if (mode) {
+          await get().observe(params.get(mode) ?? '', {
+            mode,
+            path: params.get('path') ?? '',
             stopNow: params.has('stop'),
+            recorded: params.has('demo'),
             push: false,
           });
-        else set({ intro: true, error: null });
-        // Something must shine behind the introduction, or behind an error.
-        if (!get().life && atlas[0]) await openBackground(atlas[0].repo);
+        } else home();
       };
       window.addEventListener('popstate', () => void open());
       await open();
     },
 
-    async observe(input, { stopNow = false, push = true } = {}) {
-      const repo = parseRepo(input);
-      if (!repo) {
+    async observe(
+      input,
+      {
+        mode = 'repo',
+        path = '',
+        more = false,
+        recorded = false,
+        stopNow = false,
+        push = true,
+      } = {},
+    ) {
+      const target = mode === 'galaxy' || mode === 'profile' ? parseOwner(input) : parseRepo(input);
+      if (
+        !target ||
+        (mode === 'map' &&
+          path.length > 0 &&
+          path.split('/').some((part) => !part || part === '.' || part === '..'))
+      ) {
         set({
-          error: 'Write a repository as owner/name, or paste its GitHub address.',
+          error: !target
+            ? mode === 'galaxy' || mode === 'profile'
+              ? 'Write a GitHub username or paste a profile URL.'
+              : 'Enter a GitHub username, owner/name or a GitHub URL.'
+            : 'This folder path is invalid.',
         });
-        return;
+        if (!push) get().cancel();
+        return false;
       }
       request?.abort();
       const controller = new AbortController();
+      const { signal } = controller;
       request = controller;
-      set({ pending: { repo, preparing: false }, error: null });
+      const flight = prefersReducedMotion() ? null : planFlight(get(), mode, target, signal);
+      set({ flight, pending: { target, mode }, error: null, atlasOpen: false });
       try {
-        const history = await loadHistory(repo, {
-          signal: controller.signal,
-          onPreparing: () => {
-            if (request === controller) set({ pending: { repo, preparing: true } });
-          },
-        });
-        if (controller.signal.aborted) return;
-        const life = buildLife(history, { stopNow });
-        const still = prefersReducedMotion();
-        set({ pending: null, intro: false, atlasOpen: false });
-        show(life, still ? life.duration : life.hypothetical ? BIRTH + BURN - 1 : 0, !still);
-        writeUrl(history.repo, life.hypothetical, push);
+        if (mode === 'repo') {
+          const history =
+            recorded && target.toLowerCase() === demoStar.repo
+              ? demoStar
+              : await loadHistory(target, {
+                  signal,
+                  onReading: (retryAt) => {
+                    if (!signal.aborted) set({ pending: { target, mode, reading: true, retryAt } });
+                  },
+                });
+          if (flight) await flight.covered;
+          signal.throwIfAborted();
+          const life = buildLife(history, { stopNow });
+          const still = prefersReducedMotion();
+          show(life, still ? life.duration : life.hypothetical ? BIRTH + BURN - 1 : 0, !still);
+          set({ pending: null, intro: false, exploration: null });
+        } else {
+          const exploration =
+            mode === 'map'
+              ? await loadDirectory(target, path, signal)
+              : mode === 'profile'
+                ? await loadProfile(
+                    target,
+                    signal,
+                    (loaded) => {
+                      if (!signal.aborted) set({ pending: { target, mode, loaded } });
+                    },
+                    recorded,
+                  )
+                : await loadGalaxy(target, signal, more, recorded);
+          if (flight) await flight.covered;
+          signal.throwIfAborted();
+          set({ pending: null, intro: false, exploration });
+        }
+        writeUrl(currentQuery(get()), push);
+        return true;
       } catch (error) {
-        if (controller.signal.aborted) return;
+        if (signal.aborted) return false;
         set({
           pending: null,
-          error:
-            error instanceof ObservationError || error instanceof Error
-              ? error.message
-              : 'Something went wrong. Try again.',
+          flight: null,
+          error: error instanceof Error ? error.message : 'Something went wrong. Try again.',
         });
+        if (!push) get().cancel();
+        return false;
+      } finally {
+        if (request === controller) request = undefined;
       }
+    },
+
+    cancel() {
+      request?.abort();
+      set({ pending: null, flight: null });
+      writeUrl(currentQuery(get()), false);
+      if (get().intro && !get().life) void openBackground();
     },
 
     seek(time) {
@@ -156,7 +262,7 @@ export const useStore = create<Store>()((set, get) => {
       const next = buildLife(life.history, { stopNow: true });
       const still = prefersReducedMotion();
       show(next, still ? next.duration : BIRTH + BURN - 0.01, !still);
-      writeUrl(life.history.repo, true, true);
+      writeUrl(currentQuery(get()), true);
     },
 
     resumeCommits() {
@@ -164,24 +270,38 @@ export const useStore = create<Store>()((set, get) => {
       if (!life) return;
       const next = buildLife(life.history);
       show(next, next.duration, false);
-      writeUrl(life.history.repo, false, true);
+      writeUrl(currentQuery(get()), true);
     },
 
     showIntro() {
-      set({ intro: true, atlasOpen: false, error: null });
-      writeUrl(null, false, true);
+      home();
+      writeUrl('', true);
     },
     setAtlasOpen: (atlasOpen) => set({ atlasOpen }),
     dismissError: () => set({ error: null }),
   };
 
-  async function openBackground(repo: string) {
+  function home() {
+    request?.abort();
+    set({
+      intro: true,
+      atlasOpen: false,
+      exploration: null,
+      pending: null,
+      flight: null,
+      error: null,
+    });
+    if (!get().life) void openBackground();
+  }
+
+  async function openBackground() {
     try {
+      const repo = (await loadAtlas())[0]?.repo;
+      if (!repo || get().life || !get().intro) return;
       const history = await loadHistory(repo, {
         signal: new AbortController().signal,
-        onPreparing: () => {},
       });
-      if (get().life) return;
+      if (get().life || !get().intro) return;
       const life = buildLife(history);
       show(life, BIRTH + BURN * 0.72, true);
     } catch {

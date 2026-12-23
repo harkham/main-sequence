@@ -1,25 +1,43 @@
 /// <reference lib="webworker" />
 import type { History } from '../core/types.ts';
-import { aggregate } from './aggregate.ts';
+import { aggregate, type RepoResponse } from './aggregate.ts';
 import { type FailureKind, fetchRepo, ObservationError } from './client.ts';
+import { fetchTree, type Tree } from './explore.ts';
+
+import { quotaInfo } from './quota.ts';
+
+export type IngestJob =
+  | { type: 'history'; repo: string; prepared: Blob | null; known?: RepoResponse }
+  | { type: 'tree'; repo: string; path: string };
 
 export type IngestMessage =
-  | { type: 'preparing' }
-  | { type: 'done'; history: History }
+  | { type: 'quota'; info: ReturnType<typeof quotaInfo> }
+  | { type: 'reading'; retryAt: number | null }
+  | { type: 'history'; history: History }
+  | { type: 'tree'; tree: Tree }
   | { type: 'failed'; kind: FailureKind; message: string };
 
-/**
- * Contributor statistics can weigh 70 MB for the largest repositories.
- * Downloading and folding them here keeps the animation smooth.
- */
-self.onmessage = async ({ data: repo }: MessageEvent<string>) => {
+/** Both contributor statistics and recursive trees can weigh tens of MB. */
+self.onmessage = async ({ data: job }: MessageEvent<IngestJob>) => {
   const post = (message: IngestMessage) => self.postMessage(message);
+  const onHeaders = (headers: Headers) => post({ type: 'quota', info: quotaInfo(headers) });
   try {
-    const raw = await fetchRepo(repo, {
-      onPreparing: () => post({ type: 'preparing' }),
-    });
+    if (job.type === 'tree') {
+      post({ type: 'tree', tree: await fetchTree(job.repo, job.path, { onHeaders }) });
+      return;
+    }
+    const raw = await fetchRepo(
+      job.repo,
+      {
+        onHeaders,
+        onReading: () => post({ type: 'reading', retryAt: null }),
+        onPreparing: (delay) => post({ type: 'reading', retryAt: Date.now() + delay }),
+      },
+      job.prepared,
+      job.known,
+    );
     post({
-      type: 'done',
+      type: 'history',
       history: aggregate(raw, Math.floor(Date.now() / 1000)),
     });
   } catch (error) {
