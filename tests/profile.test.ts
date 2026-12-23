@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { profileStory } from '../src/core/profile.ts';
+import { buildLife } from '../src/core/life.ts';
+import { dateAt, MOST_SCENES, profileStory, sceneAt } from '../src/core/profile.ts';
+import { replayAt } from '../src/core/replay.ts';
+import { WEEK } from '../src/core/types.ts';
+import { demoStar } from '../src/github/demo.ts';
 import type { Project } from '../src/github/explore.ts';
 import { Preloader } from '../src/github/preload.ts';
 
@@ -17,28 +21,82 @@ const project = (name: string, createdAt: number | null, pushedAt: number | null
 });
 
 describe('account film', () => {
-  it('uses chronological creation and later push dates without double-counting stars', () => {
+  it('lights up repositories in order of creation, undated ones last', () => {
     const story = profileStory([
       project('b', 90000000, 90000001),
       project('a', 1000, 190000000),
       project('c', null, null),
     ]);
-    expect(story.events.map((e) => [e.project.name, e.kind, e.count])).toEqual([
-      ['a', 'birth', 1],
-      ['b', 'birth', 2],
-      ['a', 'push', 2],
-      ['c', 'birth', 3],
+    expect(story.births.map((e) => [e.project.name, e.count])).toEqual([
+      ['a', 1],
+      ['b', 2],
+      ['c', 3],
     ]);
     expect(story.stars).toBe(9);
     expect(story.languages.get('Rust')).toBe(3);
   });
-  it('keeps large accounts legible while retaining every project', () => {
-    const story = profileStory(
-      Array.from({ length: 1400 }, (_, i) => project(String(i), 100 * i, null)),
-    );
-    expect(story.births).toHaveLength(1400);
-    expect(story.duration).toBeLessThan(70);
-    expect(story.highlights.length).toBeLessThan(70);
+
+  it('keeps large accounts short while lighting every project', () => {
+    const projects = Array.from({ length: 1400 }, (_, i) => project(String(i), 1e5 * i, null));
+    projects.push({ ...project('famous', 5e6 + 1, null), stars: 90_000 });
+    const story = profileStory(projects);
+    const times = story.births.map(({ time }) => time);
+    expect(story.births).toHaveLength(1401);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(times[0]).toBeGreaterThan(0);
+    expect(story.duration).toBeLessThan(110);
+    expect(story.scenes).toHaveLength(MOST_SCENES);
+    const visited = story.scenes.map((scene) => scene.project.name);
+    expect(visited).toContain('famous');
+    expect([visited[0], visited.at(-1)]).toEqual(['0', '1399']);
+  });
+
+  it('names a star only while the camera is there, and counts dates in between', () => {
+    const story = profileStory([project('a', 0, null), project('b', 1e10, null)]);
+    const [a, b] = story.scenes;
+    if (!a || !b) throw new Error('Two scenes expected');
+    const between = (a.leave + b.arrive) / 2;
+    expect(sceneAt(story, a.time + 1)?.project.name).toBe('a');
+    expect(sceneAt(story, between)).toBeNull();
+    expect(dateAt(story, between)).toBeCloseTo(5e9, -8);
+  });
+});
+
+describe('a life replayed in one visit', () => {
+  const [scene] = profileStory([project('a', 0, null)]).scenes;
+  if (!scene) throw new Error('One scene expected');
+
+  it('goes from the cloud to the end, counting every commit on the way', () => {
+    const young = {
+      ...demoStar,
+      commits: [60, 0, 80],
+      additions: [],
+      deletions: [],
+      totalCommits: 140,
+    };
+    for (const history of [
+      { ...young, fetchedAt: young.startWeek + 26 * WEEK },
+      { ...young, archived: true, fetchedAt: young.startWeek + 60 * WEEK },
+      // Commits this very week.
+      { ...young, fetchedAt: young.startWeek + 2.5 * WEEK },
+    ]) {
+      const life = buildLife(history);
+      expect(replayAt(scene, life, 0).ignition).toBe(0);
+      const last = replayAt(scene, life, scene.leave);
+      expect(last.time).toBeCloseTo(life.duration);
+      let previous = replayAt(scene, life, 0);
+      let largest = 0;
+      for (let time = 0; time < scene.leave; time += 1 / 60) {
+        const state = replayAt(scene, life, time);
+        expect(state.time).toBeGreaterThanOrEqual(previous.time);
+        expect(state.commits).toBeGreaterThanOrEqual(previous.commits);
+        largest = Math.max(largest, state.commits - previous.commits);
+        previous = state;
+      }
+      expect(last.commits).toBe(140);
+      // No week lands in one go.
+      expect(largest).toBeLessThan(6);
+    }
   });
 });
 
@@ -57,6 +115,20 @@ describe('anticipating statistics', () => {
     expect(await result?.text()).toBe('[1]');
     await loader.prepare('b/repo');
     await loader.prepare('b/repo');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('asks again once for a film, and keeps the reply for whoever opens the star', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 202 }))
+      .mockResolvedValueOnce(Response.json([2]));
+    vi.stubGlobal('fetch', fetch);
+    const loader = new Preloader();
+    expect(await loader.peek('a/repo')).toEqual({ stats: null, counting: true });
+    expect(await (await loader.peek('a/repo')).stats?.text()).toBe('[2]');
+    expect(await (await loader.peek('a/repo')).stats?.text()).toBe('[2]');
+    const taken = await loader.take('a/repo', new AbortController().signal);
+    expect(await taken?.text()).toBe('[2]');
     expect(fetch).toHaveBeenCalledTimes(2);
   });
   it('keeps a reserve when GitHub is close to its limit', async () => {
@@ -83,13 +155,15 @@ describe('preview budget', () => {
     });
     const first = new Preloader().budget;
     const second = new Preloader().budget;
+    // Two tabs share eighteen automatic previews, at most two for one repository.
     expect(first.allowPreview('a', true)).toBe(true);
-    expect(second.allowPreview('a', true)).toBe(false);
-    expect(second.allowPreview('b', true)).toBe(true);
-    expect(first.allowPreview('c', true)).toBe(false);
-    expect(first.allowPreview('c', false)).toBe(true);
-    expect(second.allowPreview('d', false)).toBe(true);
-    expect(first.allowPreview('e', false)).toBe(false);
+    expect(second.allowPreview('a', true)).toBe(true);
+    expect(first.allowPreview('a', true)).toBe(false);
+    for (let i = 0; i < 16; i++)
+      expect((i % 2 ? first : second).allowPreview(`${i}`, true)).toBe(true);
+    expect(first.allowPreview('b', true)).toBe(false);
+    for (const repo of ['c', 'd', 'e', 'f']) expect(second.allowPreview(repo, false)).toBe(true);
+    expect(first.allowPreview('g', false)).toBe(false);
     vi.advanceTimersByTime(3600000);
     expect(second.allowPreview('a', true)).toBe(true);
   });

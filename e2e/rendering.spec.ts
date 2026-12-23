@@ -86,3 +86,34 @@ test('flies from a galaxy into the WebGL scene before the first commit', async (
   await expect(page.locator('.caption h2')).toHaveText('Nebula');
   await expect(page).toHaveURL(/\?repo=atom\/atom$/);
 });
+
+for (const [shot, seconds] of [
+  ['the first star of an account', '8'],
+  ['the flight to the next star', '10'],
+  ['the whole galaxy', '999'],
+] as const) {
+  test(`draws ${shot}`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    // Starts on a still picture, so that each frame has the time it needs.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./?profile=harkham&demo');
+    await expect(page.locator('.scene')).toHaveAttribute('data-state', 'ready', {
+      timeout: 120_000,
+    });
+    await page.getByRole('slider', { name: 'Account timeline' }).evaluate((input, value) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      set?.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, seconds);
+    await page.addStyleTag({
+      content: '.masthead, .story > :not(.scene), .story-star { display: none !important }',
+    });
+    await page.waitForTimeout(1500);
+    const { mean, brightest } = await measure(page);
+    expect(brightest).toBeGreaterThan(110);
+    expect(mean).toBeGreaterThan(3);
+    expect(mean).toBeLessThan(190);
+    expect(errors).toEqual([]);
+  });
+}

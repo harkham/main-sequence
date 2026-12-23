@@ -1,0 +1,386 @@
+import {
+  BlendFunction,
+  BloomEffect,
+  ChromaticAberrationEffect,
+  EffectComposer,
+  EffectPass,
+  NoiseEffect,
+  RenderPass,
+  ToneMappingEffect,
+  ToneMappingMode,
+  VignetteEffect,
+} from 'postprocessing';
+import {
+  HalfFloatType,
+  NoToneMapping,
+  PerspectiveCamera,
+  Scene,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import type { Life, StarState } from '../core/life.ts';
+import { clamp, smoothstep } from '../core/physics.ts';
+import { type ProfileStory, RETURN } from '../core/profile.ts';
+import { hash } from '../core/random.ts';
+import { replayAt } from '../core/replay.ts';
+import { BlackHole } from './black-hole.ts';
+import { Blast } from './blast.ts';
+import { blastAt, flareAt, flashAt, gasAt, HOLE_RADIUS, starCentre } from './direction.ts';
+import { Galaxy } from './galaxy.ts';
+import { Gas } from './gas.ts';
+import { chart, FIELD_OF_VIEW, plotJourney } from './journey.ts';
+import { languageColor } from './languages.ts';
+import { createNoiseTexture } from './noise.ts';
+import { PlanetSystem } from './planets.ts';
+import {
+  blastOf,
+  burstOf,
+  gasOf,
+  type Portrait,
+  portraitOf,
+  replayRadius,
+  starOf,
+} from './portrait.ts';
+import { Pulsar } from './pulsar.ts';
+import { Quality } from './quality.ts';
+import { BrightStars, bakeSky, SKY_GAIN } from './sky.ts';
+import { StarBody } from './star.ts';
+
+const HIGHEST_RATIO = 1.5;
+const BLOOM = 0.85;
+
+export interface Spot {
+  x: number;
+  y: number;
+  /** Radius on the page, in pixels. */
+  size: number;
+}
+
+/**
+ * The film of an account. One star at a time is drawn in full detail, at the origin
+ * of the scene, and the galaxy moves around it. That keeps coordinates small, and
+ * lets the film share the star and the gas of the repository view.
+ */
+export class Film {
+  readonly #renderer: WebGLRenderer;
+  readonly #composer: EffectComposer;
+  readonly #bloom: BloomEffect;
+  readonly #fringe: ChromaticAberrationEffect;
+  readonly #scene = new Scene();
+  readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 9000);
+  readonly #star: StarBody;
+  readonly #gas: Gas;
+  readonly #planets: PlanetSystem;
+  readonly #hole: BlackHole;
+  readonly #pulsar = new Pulsar();
+  readonly #blast = new Blast();
+  readonly #stars = new BrightStars();
+  readonly #galaxy: Galaxy;
+  readonly #quality = new Quality();
+  readonly #highestRatio: number;
+  readonly #disposables: { dispose(): void }[];
+  readonly #reducedMotion: boolean;
+
+  readonly #story: ProfileStory;
+  readonly #positions: Map<string, Vector3>;
+  readonly #portraits: ReturnType<typeof portraitOf>[];
+  readonly #poseAt: ReturnType<typeof plotJourney>;
+  readonly #origin = new Vector3();
+  readonly #velocity = new Vector3();
+  readonly #projected = new Vector3();
+  /** Repositories whose commits are known. The others only have a portrait. */
+  lives: ReadonlyMap<string, Life> = new Map();
+  #life: Life | undefined;
+  #radius = 1;
+  #active = 0;
+  #clock = 0;
+  #width = 1;
+  #height = 1;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    story: ProfileStory,
+    owner: string,
+    options: { reducedMotion: boolean },
+  ) {
+    this.#story = story;
+    this.#reducedMotion = options.reducedMotion;
+    this.#renderer = new WebGLRenderer({
+      canvas,
+      antialias: false,
+      stencil: false,
+      depth: false,
+      powerPreference: 'high-performance',
+    });
+    this.#renderer.toneMapping = NoToneMapping;
+    const small = Math.min(window.innerWidth, window.innerHeight) < 600;
+    this.#highestRatio = Math.min(window.devicePixelRatio, HIGHEST_RATIO);
+
+    const latest = Math.max(
+      0,
+      ...story.births.map(({ project }) => project.pushedAt ?? project.createdAt ?? 0),
+    );
+    this.#portraits = story.scenes.map(({ project }, i) =>
+      portraitOf(project, latest, languageColor(project.language), i),
+    );
+    const { positions, turn } = chart(story, owner);
+    this.#positions = positions;
+    const at = (repo: string) => positions.get(repo) ?? new Vector3();
+    const route = story.scenes.map(({ project }) => at(project.repo));
+    this.#poseAt = plotJourney(
+      story,
+      this.#portraits.map(({ range }, i) => ({
+        range,
+        position: route[i] ?? new Vector3(),
+      })),
+    );
+
+    const noise = createNoiseTexture();
+    const sky = bakeSky(this.#renderer, noise, 1024);
+    this.#scene.background = sky;
+    this.#scene.backgroundIntensity = SKY_GAIN * 0.7;
+    this.#star = new StarBody(noise);
+    this.#planets = new PlanetSystem(noise);
+    this.#hole = new BlackHole(noise, sky, small ? 60 : 80, SKY_GAIN * 0.7);
+    this.#gas = new Gas(noise, small ? 44 : 64);
+    const [first, second] = [...story.languages].sort((a, b) => b[1] - a[1]);
+    this.#galaxy = new Galaxy(
+      noise,
+      {
+        seed: hash(owner.toLowerCase()),
+        turn,
+        inner: languageColor(first?.[0] ?? null),
+        outer: second ? languageColor(second[0]) : [0.2, 0.32, 0.62],
+        route,
+        beacons: story.births.map(({ project, time }) => ({
+          position: at(project.repo),
+          tint: languageColor(project.language),
+          birth: time,
+          size: 7 + Math.min(6, Math.log10(1 + project.stars) * 1.6),
+        })),
+      },
+      small ? 34_000 : 62_000,
+    );
+    this.#scene.add(
+      this.#stars.points,
+      this.#galaxy.glow,
+      this.#galaxy.group,
+      this.#star.group,
+      this.#planets.group,
+      this.#hole.mesh,
+      this.#pulsar.group,
+      this.#gas.layer,
+      this.#blast.group,
+      this.#galaxy.streaks,
+    );
+
+    this.#bloom = new BloomEffect({
+      mipmapBlur: true,
+      intensity: BLOOM,
+      radius: 0.8,
+      luminanceThreshold: 0.6,
+      luminanceSmoothing: 0.35,
+    });
+    this.#fringe = new ChromaticAberrationEffect({
+      offset: new Vector2(),
+      radialModulation: true,
+      modulationOffset: 0.12,
+    });
+    const grain = new NoiseEffect({ blendFunction: BlendFunction.ADD, premultiply: true });
+    grain.blendMode.opacity.value = 0.035;
+    this.#composer = new EffectComposer(this.#renderer, {
+      frameBufferType: HalfFloatType,
+      multisampling: small ? 0 : 2,
+    });
+    this.#composer.addPass(new RenderPass(this.#scene, this.#camera));
+    this.#composer.addPass(
+      new EffectPass(
+        this.#camera,
+        this.#fringe,
+        this.#bloom,
+        new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
+        new VignetteEffect({ offset: 0.28, darkness: 0.62 }),
+        grain,
+      ),
+    );
+    this.#disposables = [
+      noise,
+      sky,
+      this.#star,
+      this.#planets,
+      this.#hole,
+      this.#pulsar,
+      this.#gas,
+      this.#blast,
+      this.#stars,
+      this.#galaxy,
+      this.#composer,
+      this.#renderer,
+    ];
+  }
+
+  resize(width: number, height: number) {
+    this.#width = Math.max(1, width);
+    this.#height = Math.max(1, height);
+    this.#planets.viewport.set(this.#width, this.#height);
+    this.#camera.aspect = this.#width / this.#height;
+    this.#applyRatio();
+  }
+
+  /** Compiles every shader, so that the film does not stumble on its first star. */
+  warmUp() {
+    const scene = this.#story.scenes[0];
+    if (scene) this.render(scene.time + 0.4, 0);
+    this.render(0, 0);
+  }
+
+  render(time: number, delta: number) {
+    this.#clock += delta * (this.#reducedMotion ? 0.12 : 1);
+    const clock = this.#clock;
+    const { aspect } = this.#camera;
+    const pose = this.#poseAt(time, aspect, this.#reducedMotion ? 0 : clock * 0.012);
+    const before = this.#poseAt(Math.max(0, time - 1 / 60), aspect);
+    this.#velocity
+      .copy(pose.position)
+      .sub(before.position)
+      // The drift of the last shot is not a flight.
+      .multiplyScalar(time < this.#story.finale + RETURN * 0.9 ? 60 : 0);
+    this.#active = pose.active;
+    const scene = this.#story.scenes[pose.active];
+    const look = this.#portraits[pose.active];
+    this.#origin.copy(
+      (scene && this.#positions.get(scene.project.repo)) ?? this.#origin.set(0, 0, 0),
+    );
+
+    const camera = this.#camera;
+    camera.position.copy(pose.position).sub(this.#origin);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(this.#projected.copy(pose.target).sub(this.#origin));
+    camera.rotateZ(pose.roll);
+    camera.fov = pose.fov;
+    const age = scene ? time - scene.time : -9;
+    const life = scene && this.lives.get(scene.project.repo);
+    const state = scene && life && replayAt(scene, life, time);
+    const flash = state ? 0.8 * flashAt(state) : 0;
+    const burst = scene && !this.#reducedMotion ? Math.max(burstOf(age), flash) : 0;
+    if (burst > 0.02) {
+      camera.rotateX(Math.sin(clock * 47) * burst * 0.004);
+      camera.rotateY(Math.cos(clock * 39) * burst * 0.004);
+    }
+    const centre = starCentre(this.#width, this.#height);
+    camera.setViewOffset(
+      this.#width,
+      this.#height,
+      (this.#width / 2 - centre.x) * pose.aside,
+      (this.#height / 2 - centre.y) * pose.aside,
+      this.#width,
+      this.#height,
+    );
+    camera.updateMatrixWorld();
+
+    const distance = camera.position.length();
+    const near = distance < 95;
+    this.#star.group.visible = near;
+    this.#blast.group.visible = false;
+    this.#planets.group.visible = near && !!state;
+    this.#hole.mesh.visible = false;
+    this.#pulsar.group.visible = false;
+    if (look && near) {
+      this.#star.seed = look.seed;
+      if (life && state) this.#replay(life, state, look, age, burst);
+      else {
+        this.#radius = look.radius;
+        this.#star.update(starOf(look, age), look.radius, burst * 1.3, clock, camera);
+        this.#blast.update(blastOf(look, age));
+        this.#gas.update(gasOf(look, age), age > -0.2 ? look.radius : 0, look.seed, clock);
+      }
+    } else this.#gas.update(null, 0, 0, clock);
+
+    // The bright stars are the sky: they stay as far away wherever we go.
+    this.#stars.points.position.copy(camera.position);
+    this.#galaxy.update({
+      time,
+      clock,
+      origin: this.#origin,
+      eye: pose.position,
+      velocity: this.#velocity,
+      camera,
+      focal: this.#focal,
+      wide: pose.wide,
+      complete: smoothstep(this.#story.finale + 1.5, this.#story.finale + RETURN + 0.8, time),
+    });
+    const rush = this.#reducedMotion ? 0 : clamp(this.#velocity.length() / 160) * (1 - pose.wide);
+    this.#fringe.offset.set(0.0035 * rush, 0.0022 * rush);
+    this.#bloom.intensity = BLOOM + burst * 1.7;
+    const heavy = this.#gas.layer.visible || this.#galaxy.glow.visible;
+    if (delta > 0 && this.#quality.observe(delta, heavy)) this.#applyRatio();
+
+    this.#galaxy.render(this.#renderer, camera);
+    this.#gas.render(this.#renderer, camera);
+    this.#composer.render(delta);
+  }
+
+  /** The star at one moment of its life, as in the view of a repository. */
+  #replay(life: Life, state: StarState, portrait: Portrait, age: number, burst: number) {
+    const clock = this.#clock;
+    const camera = this.#camera;
+    if (this.#life !== life) {
+      this.#life = life;
+      this.#planets.load(life);
+    }
+    const radius = replayRadius(state);
+    this.#radius = radius;
+    const now = { ...portrait, radius, temperature: state.temperature, archived: false };
+    const over = state.ejecta >= 0;
+    const hole = state.remnant === 'black-hole';
+    this.#star.update(state, radius, flareAt(life, state) + burst, clock, camera);
+    this.#planets.update(state, clock, null, camera.position);
+    this.#blast.update((age < 1.4 && blastOf(now, age)) || blastAt(life, state));
+    this.#hole.update(HOLE_RADIUS, hole ? smoothstep(1.2, 5, state.ejecta) : 0, clock);
+    this.#pulsar.update(
+      state.remnant === 'neutron-star' ? smoothstep(1.5, 6, state.ejecta) : 0,
+      clock,
+    );
+    const solid = hole ? HOLE_RADIUS * 2.55 : state.ignition > 0.35 ? radius : 0;
+    const gas = over ? gasAt(state, portrait.tint) : gasOf(now, age);
+    this.#gas.update(gas, solid, portrait.seed, clock);
+  }
+
+  /** Where a repository is on the page, or null when it is out of the frame. */
+  locate(repo: string): Spot | null {
+    const position = this.#positions.get(repo);
+    if (!position) return null;
+    const p = this.#projected.copy(position).sub(this.#origin);
+    const distance = p.distanceTo(this.#camera.position);
+    p.project(this.#camera);
+    if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
+    const active = this.#story.scenes[this.#active]?.project.repo === repo;
+    const radius = active ? this.#radius : 0;
+    return {
+      x: ((p.x + 1) / 2) * this.#width,
+      y: ((1 - p.y) / 2) * this.#height,
+      size: 5 + (radius * this.#focal) / distance,
+    };
+  }
+
+  dispose() {
+    for (const item of this.#disposables) item.dispose();
+  }
+
+  /** Pixels covered by one unit, at one unit from the camera. */
+  get #focal() {
+    return this.#height / 2 / Math.tan((this.#camera.fov * Math.PI) / 360);
+  }
+
+  #applyRatio() {
+    const quality = this.#quality.value;
+    const ratio = this.#highestRatio * quality;
+    this.#renderer.setPixelRatio(ratio);
+    this.#composer.setSize(this.#width, this.#height);
+    this.#gas.setSize(this.#width * quality, this.#height * quality);
+    this.#galaxy.setSize(this.#width, this.#height, quality, ratio);
+    this.#stars.pixelRatio = ratio;
+    this.#blast.pixelRatio = ratio;
+  }
+}

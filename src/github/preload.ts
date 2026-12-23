@@ -25,6 +25,8 @@ async function boundedBlob(response: Response) {
 interface Preview {
   controller: AbortController;
   stats: Promise<Blob | null>;
+  /** GitHub answered that it is still counting. */
+  counting: boolean;
 }
 
 export class Preloader {
@@ -44,6 +46,15 @@ export class Preloader {
     this.budget.update(quotaInfo(headers));
   }
 
+  /** Statistics for a film. They stay here for the visitor who opens the star. */
+  async peek(repo: string) {
+    if (this.entries.get(repo.toLowerCase())?.counting) this.entries.delete(repo.toLowerCase());
+    await this.prepare(repo, true);
+    const entry = this.entries.get(repo.toLowerCase());
+    const stats = (await entry?.stats) ?? null;
+    return { stats, counting: entry?.counting ?? false };
+  }
+
   async prepare(repo: string, automatic = false) {
     this.refresh();
     const key = repo.toLowerCase();
@@ -51,13 +62,15 @@ export class Preloader {
     this.busy = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
-    const stats = githubRequest(`/repos/${repo}/stats/contributors`, repo, {
+    const entry: Preview = { controller, counting: false, stats: Promise.resolve(null) };
+    entry.stats = githubRequest(`/repos/${repo}/stats/contributors`, repo, {
       signal: controller.signal,
       onHeaders: (headers) => this.quota(headers),
     })
       .then((response) => {
         // A 202 has already started GitHub's computation. Only a visitor
         // opening this star should spend quota polling for completion.
+        entry.counting = response.status === 202;
         return response.status === 200 ? boundedBlob(response) : null;
       })
       .catch(() => null)
@@ -65,8 +78,8 @@ export class Preloader {
         this.busy = false;
         clearTimeout(timer);
       });
-    this.entries.set(key, { controller, stats });
-    await stats;
+    this.entries.set(key, entry);
+    await entry.stats;
   }
 
   async take(repo: string, signal: AbortSignal) {

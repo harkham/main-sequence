@@ -79,7 +79,9 @@ test('cancels the worker, keeps the query, and lets the visitor choose a differe
   await expect(heading(page)).toHaveText('atom');
 });
 
-test('goes from a public account to a folder and back with two API calls', async ({ page }) => {
+test('goes from a public account to a folder and back without asking GitHub twice', async ({
+  page,
+}) => {
   const requests: string[] = [];
   page.on('request', (r) => {
     if (r.url().includes('api.github.com')) requests.push(r.url());
@@ -118,7 +120,10 @@ test('goes from a public account to a folder and back with two API calls', async
   await expect(page.locator('.voyage')).toContainText('Returning to galaxy');
   await expect(page.locator('.voyage')).toBeHidden();
   await expect(heading(page)).toHaveText('@someone');
-  expect(requests).toHaveLength(2);
+  // One listing and one tree. The film also reads the commits of each star once.
+  const commits = requests.filter((url) => url.endsWith('/stats/contributors'));
+  expect(new Set(commits).size).toBe(commits.length);
+  expect(requests.length - commits.length).toBe(2);
   await expect(page.getByRole('radio', { name: 'Code map' })).toBeChecked();
   await expect(page.locator('.details h2')).toHaveText('something');
   await page.getByRole('searchbox').fill('SOME');
@@ -244,7 +249,8 @@ test('plays a username, preloads the first project once and flies into it from t
   await field(page).press('Enter');
   await expect(page).toHaveURL(/\?profile=someone$/);
   await expect(button(page, 'Pause')).toBeVisible();
-  await expect(page.locator('.milestone')).toContainText('something');
+  // The camera crosses the galaxy before it reaches the first star.
+  await expect(page.locator('.milestone')).toContainText('something', { timeout: 15_000 });
   await button(page, 'Pause').click();
   await expect(page.locator('.milestone')).toContainText('1 May 2022');
   await expect.poll(() => stats.some((s) => s.includes('/something/'))).toBe(true);
@@ -287,7 +293,7 @@ test('automatically detects @handles, fetches every page and can replay or switc
   await expect(page).toHaveURL(/\?profile=demo$/);
   await expect(page.locator('.recap')).toContainText('4 GitHub stars across 2 public repositories');
   await button(page, 'Replay').click();
-  await expect(page.locator('.milestone')).toContainText('oldest');
+  await expect(page.locator('.milestone')).toContainText('oldest', { timeout: 15_000 });
   const timeline = page.getByRole('slider', { name: 'Account timeline' });
   await timeline.press('End');
   await expect(button(page, 'Replay')).toBeVisible();

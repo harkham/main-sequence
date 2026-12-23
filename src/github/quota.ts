@@ -2,6 +2,10 @@ import { ObservationError } from './client.ts';
 
 const KEY = 'main-sequence:quota:1';
 const HOUR = 3600_000;
+/** Out of 60 an hour. A film needs one request for each star it visits, and a second
+ * one when GitHub was still counting. */
+const PREVIEWS = 22;
+const AUTOMATIC = 18;
 
 export function quotaInfo(headers: Headers) {
   const count = headers.get('x-ratelimit-remaining');
@@ -66,8 +70,9 @@ export class Quota {
     const now = Date.now();
     if (Math.max(budget.reserve, budget.blocked) > now) return false;
     const recent = budget.attempts.filter((a) => a.at > now - HOUR);
-    if (recent.length >= 4 || recent.some((a) => a.repo === repo)) return false;
-    if (automatic && recent.filter((a) => a.automatic).length >= 2) return false;
+    if (recent.length >= PREVIEWS || recent.filter((a) => a.repo === repo).length >= 2)
+      return false;
+    if (automatic && recent.filter((a) => a.automatic).length >= AUTOMATIC) return false;
     budget.attempts = [...recent, { repo, at: now, automatic }];
     this.save();
     return true;

@@ -1,12 +1,12 @@
 # Main Sequence
 
-**Watch your GitHub galaxy form.** Enter a username and see each public repository light up on the day it was created. Follow a star into its commit history, or explore the folders and files in orbit around it.
+**Your GitHub account, as a space film.** Enter a username. The camera dives into a galaxy, crosses its nebulae and watches your repositories ignite one after the other, in the order you created them. Follow a star into its commit history, or explore the folders and files in orbit around it.
 
-[![The nine repositories of @harkham light up, then the camera flies into the birth of Main Sequence](assets/profile.webp)](https://harkham.github.io/main-sequence/?profile=harkham&demo)
+[![The camera dives into the galaxy of @harkham, brushes past its first stars as they ignite, then pulls back to show all nine](assets/profile.webp)](https://harkham.github.io/main-sequence/?profile=harkham&demo)
 
-**[Play the recorded flight](https://harkham.github.io/main-sequence/?profile=harkham&demo)** · **[Explore your own GitHub account](https://harkham.github.io/main-sequence/)**
+**[Play the whole film](https://harkham.github.io/main-sequence/?profile=harkham&demo)** · **[Explore your own GitHub account](https://harkham.github.io/main-sequence/)**
 
-The preview above is accelerated. In the interactive demo, select **main-sequence** at the end of the film to fly into the first four commits of this project. The demo uses a snapshot of nine public repositories from 23 December 2026 and the Git history at `v0.1.0`. That entire route works without a single GitHub API request.
+The preview above is an excerpt. In the interactive demo, select **main-sequence** at the end of the film to fly into the first four commits of this project. The demo uses a snapshot of nine public repositories from 23 December 2026, with commits counted from their Git histories. Main Sequence is recorded at `v0.1.0`. That entire route works without a single GitHub API request.
 
 ### A repository becomes a star
 
@@ -31,7 +31,7 @@ pnpm dev
 | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | [![Nine public repositories in the galaxy of @harkham](assets/galaxy.jpg)](https://harkham.github.io/main-sequence/?galaxy=harkham&demo) | [![Folders and files at the root of Main Sequence](assets/code-map.jpg)](https://harkham.github.io/main-sequence/?map=harkham/main-sequence) |
 
-1. Enter a GitHub username or organization. The film follows creation dates and the last push to each project if it happened on a later day. Quiet periods are compressed. Pause or scrub to revisit an event. In the final shot, lines connect projects that share a primary language.
+1. Enter a GitHub username or organization. The film visits up to nine repositories in order of creation: the first, the newest, and between them those with the most stars and the longest work. The others light up along the way. Beside each star, its whole life goes by in about six seconds, with the readings and the spectrum of the repository view. The film lingers on the weeks with commits, so you can watch a young project gain mass and change colour. If GitHub does not send the commits in time, the star gets a portrait drawn from its dates instead. Pause or scrub at any time, and click a star to open it. In the last shot, a path of light joins the visited stars in order.
 2. Select **Explore galaxy** for the searchable map. Colour shows the main language and size reflects GitHub stars. **Play account story** takes you back to the film.
 3. Click a star or a repository name to play its **Commit history**. To explore the default branch instead, choose **Code map** above the galaxy first. Folders are planets and files are moons. Larger bodies hold more bytes.
 4. Pick a planet and choose **Open folder**. Try [the shaders in this project](https://harkham.github.io/main-sequence/?map=harkham/main-sequence&path=src%2Frender), select `star.ts`, then open the file on GitHub. **Copy link** shares the current folder or account.
@@ -89,7 +89,7 @@ flowchart LR
   github["GitHub API"] -->|web worker| history["History<br>a few kB"]
   github -->|tree in a web worker| folders["Code map"]
   github -->|public repositories| galaxy["Galaxy"]
-  galaxy -->|creation and last push| film["Account film"]
+  galaxy -->|creation and last push| film["Account film<br>Three.js, GLSL"]
   demo["Recorded account"] --> galaxy
   recorded["Recorded stars"] --> history
   history --> state["stateAt(life, seconds)<br>pure function"]
@@ -101,7 +101,8 @@ flowchart LR
 - **The simulation is a pure function of time.** `stateAt(life, seconds)` describes the star at any moment, and keeps no memory. The timeline can jump anywhere, and the 3D view, the text, the atlas and the card can never disagree. It also makes tests simple: they look for impossible stars in random histories.
 - **Large repositories do not freeze the page.** GitHub's statistics for Linux weigh 72 MB. A web worker turns them into 14 kB.
 - **Maps load independently.** A galaxy fetches up to 100 repositories at a time. A worker renders the spiral arms once per account from a seed based on its name. The stars stay in place as the dust moves behind them. The film fetches every page and identifies a partial result if GitHub interrupts the load. The code map reads paths and sizes from the [Git tree](https://docs.github.com/en/rest/git/trees#get-a-tree) without fetching file contents. When GitHub truncates a tree, the app requests one level and measures folders as you open them.
-- **The film runs independently of commit statistics.** A seeded camera follows projects as they appear. For busy accounts the camera picks spaced highlights while every project gets a star. When you open a star from a live account, the app reuses its repository details and any statistics already in flight.
+- **The film is a pure function of time too.** `plotJourney` gives the position, the lens and the roll of the camera at any second, so the timeline can jump anywhere. Tests fly the whole route and check that the camera never cuts nor enters a star. Only the star in the foreground is drawn in full, with the shaders of the repository view. It stays at the origin while a galaxy of 62,000 particles and ray-marched dust moves around it.
+- **The film does not wait for commit statistics.** It starts with the list of repositories, and reads the commits of the stars it will visit while the camera dives. `replayAt` then fits a life into one visit. An answer that arrives late never changes a star on screen. When you open a star from a live account, the app reuses its repository details and any statistics already in flight.
 - **A 3D flight connects the views.** A perspective camera follows a curved path through 4,200 stars and clouds of dust. Canvas draws their projections, including the other repositories at their positions on the map. The Three.js camera takes over for the final approach to the nebula. Playback waits until arrival.
 - **Gas is ray-marched, and still fluid.** All the shaders share one small 3D noise texture, gas is drawn at a lower resolution, and the engine trades pixels for frames when a graphics card cannot keep up. It measures scenes with and without gas separately, so a slow nebula does not blur the next star.
 - **It does not depend on the show.** Without WebGL, the timeline and the text still work. Everything works from the keyboard, and reduced motion is respected. Browser tests check all of this, with an accessibility audit.
@@ -117,17 +118,17 @@ flowchart LR
 
 The browser connects directly to GitHub. [GitHub limits anonymous REST requests](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-unauthenticated-users) to **60 per hour per public IP address**. People on the same office network can share a quota. Visitors on different public IPs have separate quotas.
 
-| Action                                                                        | Typical API requests                                                    |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Play the recorded demo, open its Main Sequence star or browse the Atlas stars | 0                                                                       |
-| Load a live account                                                           | 1 per 100 public repositories, plus up to 2 automatic previews per hour |
-| Open a new star directly                                                      | 5                                                                       |
-| Open a star from a live account                                               | 4, or 3 if contributor statistics are ready in the browser              |
-| Read a code map                                                               | 1 for a complete tree, more if GitHub truncates it                      |
+| Action                                                                        | Typical API requests                                                         |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Play the recorded demo, open its Main Sequence star or browse the Atlas stars | 0                                                                            |
+| Play the film of a live account                                               | 1 per 100 public repositories, plus 1 or 2 for each of the 9 stars it visits |
+| Open a new star directly                                                      | 5                                                                            |
+| Open a star from a live account                                               | 4, or 3 if contributor statistics are ready in the browser                   |
+| Read a code map                                                               | 1 for a complete tree, more if GitHub truncates it                           |
 
-The film and map share a budget of four previews per hour, including at most two during automatic playback. The map can prepare a project on hover or keyboard focus. Previews only request contributor statistics and stop when GitHub reports 20 or fewer requests remaining. Only opening a star can trigger retries while GitHub counts commits.
+The film and the map share a budget of 22 previews per hour, including at most 18 for the film. The map can prepare a project on hover or keyboard focus. Previews only request contributor statistics and stop when GitHub reports 20 or fewer requests remaining. If GitHub is still counting the commits of a star, the film asks once more. Only opening a star retries further.
 
-With browser storage enabled, the budget survives reloads. The app caches repository histories and the last complete account of up to 1,000 repositories for 24 hours. If GitHub reports an exhausted quota, the app remembers the reset time. Cached results, the [recorded account](https://harkham.github.io/main-sequence/?profile=harkham&demo) and the Atlas remain available. Other uncached histories and code maps need GitHub.
+With browser storage enabled, the budget survives reloads. The app caches repository histories, the commits read for a film, and the last complete account of up to 1,000 repositories for 24 hours. If GitHub reports an exhausted quota, the app remembers the reset time. Cached results, the [recorded account](https://harkham.github.io/main-sequence/?profile=harkham&demo) and the Atlas remain available. Other uncached histories and code maps need GitHub.
 
 ## Data limits
 

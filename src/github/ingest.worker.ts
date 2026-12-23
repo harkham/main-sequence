@@ -8,6 +8,7 @@ import { quotaInfo } from './quota.ts';
 
 export type IngestJob =
   | { type: 'history'; repo: string; prepared: Blob | null; known?: RepoResponse }
+  | { type: 'sketch'; repo: string; stats: Blob; known: RepoResponse }
   | { type: 'tree'; repo: string; path: string };
 
 export type IngestMessage =
@@ -26,6 +27,15 @@ self.onmessage = async ({ data: job }: MessageEvent<IngestJob>) => {
       post({ type: 'tree', tree: await fetchTree(job.repo, job.path, { onHeaders }) });
       return;
     }
+    const now = Math.floor(Date.now() / 1000);
+    if (job.type === 'sketch') {
+      const { known } = job;
+      const stats = JSON.parse(await job.stats.text());
+      const languages: Record<string, number> = known.language ? { [known.language]: 1 } : {};
+      const raw = { repo: known, languages, stats, releases: [], totalCommits: null };
+      post({ type: 'history', history: aggregate(raw, now) });
+      return;
+    }
     const raw = await fetchRepo(
       job.repo,
       {
@@ -38,7 +48,7 @@ self.onmessage = async ({ data: job }: MessageEvent<IngestJob>) => {
     );
     post({
       type: 'history',
-      history: aggregate(raw, Math.floor(Date.now() / 1000)),
+      history: aggregate(raw, now),
     });
   } catch (error) {
     post({

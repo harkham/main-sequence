@@ -1,88 +1,129 @@
 import type { Project } from '../github/explore.ts';
+import { clamp, lerp, smoothstep } from './physics.ts';
 
 export interface Moment {
   project: Project;
-  kind: 'birth' | 'push';
+  /** Creation date, in milliseconds. */
   date: number | null;
+  /** When the star lights up in the film, in seconds. */
   time: number;
+  /** Repositories and languages seen so far. */
   count: number;
   languages: number;
 }
 
-const day = 86_400_000;
+/** A star the camera visits. `time` is its ignition. */
+export interface Scene extends Moment {
+  /** The flight towards it ends, and the flight to the next one starts. */
+  arrive: number;
+  leave: number;
+}
 
-/** The public repository listing supplies two timestamps for the film.
- * Keep separate push events only when they fall on a later UTC day. */
-export function profileStory(projects: Project[]) {
-  const events: Moment[] = [];
-  for (const project of projects) {
-    const { createdAt, pushedAt } = project;
-    const birth: Moment = {
-      project,
-      kind: 'birth',
-      date: createdAt,
-      time: 0,
-      count: 0,
-      languages: 0,
-    };
-    events.push(birth);
-    if (
-      createdAt !== null &&
-      pushedAt !== null &&
-      Math.floor(pushedAt / day) > Math.floor(createdAt / day)
-    ) {
-      events.push({ ...birth, kind: 'push', date: pushedAt });
-    }
-  }
-  events.sort(
-    (a, b) =>
-      (a.date ?? Infinity) - (b.date ?? Infinity) || a.project.repo.localeCompare(b.project.repo),
+/** More stops would make a long film, and tell a recruiter nothing more. */
+export const MOST_SCENES = 9;
+/** Seconds in front of the whole galaxy, before the dive and after the return. */
+export const TITLE = 2;
+const DIVE = 3.4;
+export const FLIGHT = 2.3;
+export const RETURN = 5.5;
+const LAST_SHOT = 3.5;
+/** Seconds beside a star: its whole life goes by. An ending takes a little longer. */
+const VISIT = 5.8;
+const ENDING = 2.4;
+const YEAR = 365 * 86_400_000;
+
+/**
+ * The first and the newest repository, and between them the ones that say most:
+ * the stars they were given, then how long someone kept working on them.
+ */
+function chooseScenes(births: Moment[]) {
+  if (births.length <= MOST_SCENES) return births;
+  const weight = ({ project: { stars, createdAt, pushedAt, fork } }: Moment) =>
+    Math.log1p(stars) * 2 +
+    Math.log1p(Math.max(0, (pushedAt ?? 0) - (createdAt ?? 0)) / 86_400_000) * 0.5 -
+    (fork ? 3 : 0);
+  const kept = new Set(
+    births
+      .slice(1, -1)
+      .sort((a, b) => weight(b) - weight(a))
+      .slice(0, MOST_SCENES - 2),
   );
+  return births.filter((birth, i) => i === 0 || i === births.length - 1 || kept.has(birth));
+}
+
+/** Turns the public repositories of an account into a film, in order of creation. */
+export function profileStory(projects: Project[], now = Date.now()) {
+  const births: Moment[] = projects
+    .map((project) => ({ project, date: project.createdAt, time: 0, count: 0, languages: 0 }))
+    .sort(
+      (a, b) =>
+        (a.date ?? Infinity) - (b.date ?? Infinity) || a.project.repo.localeCompare(b.project.repo),
+    );
   const languages = new Map<string, number>();
-  const births: Moment[] = [];
-  let previous: number | null = null;
-  let length = 0;
   let stars = 0;
-  for (const event of events) {
-    const { project, date } = event;
-    if (event.kind === 'birth') {
-      births.push(event);
-      stars += project.stars;
-      const language = project.language;
-      if (language) languages.set(language, (languages.get(language) ?? 0) + 1);
+  for (const [i, birth] of births.entries()) {
+    const { language } = birth.project;
+    stars += birth.project.stars;
+    if (language) languages.set(language, (languages.get(language) ?? 0) + 1);
+    birth.count = i + 1;
+    birth.languages = languages.size;
+  }
+
+  let clock = TITLE + DIVE;
+  const chosen = chooseScenes(births);
+  const scenes: Scene[] = chosen.map((birth) => {
+    const arrive = clock;
+    const { archived, pushedAt } = birth.project;
+    const over = archived || (pushedAt !== null && now - pushedAt > YEAR);
+    const leave = arrive + VISIT + (over ? ENDING : 0);
+    clock = leave + FLIGHT;
+    birth.time = arrive;
+    return { ...birth, arrive, leave };
+  });
+  // The other stars light up on the way, between their two neighbours.
+  for (const [i, scene] of scenes.entries()) {
+    const next = scenes[i + 1];
+    if (!next) break;
+    for (let n = scene.count; n < next.count - 1; n++) {
+      const birth = births[n];
+      if (birth)
+        birth.time = lerp(
+          scene.time,
+          next.time,
+          (n + 1 - scene.count) / (next.count - scene.count),
+        );
     }
-    event.count = births.length;
-    event.languages = languages.size;
-    // Compress quiet periods while retaining the rhythm of bursts of work.
-    const gap = date && previous ? (date - previous) / day : 0;
-    length += Math.min(0.9, 0.19 * Math.log1p(gap));
-    event.time = length;
-    length += event.kind === 'birth' ? 1.65 : 1.04;
-    previous = date;
   }
-  const pace = length ? Math.min(2, Math.max(10 / length, Math.min(1, 65 / length))) : 1;
-  for (const event of events) event.time = 0.6 + event.time * pace;
-  const finale = 0.6 + length * pace;
-  // Show every birth, but give the camera and captions one legible
-  // subject at a time even for accounts with thousands of repositories.
-  const highlights: Moment[] = [];
-  for (const event of events) {
-    const last = highlights.at(-1);
-    if (!last || event.time - last.time >= 1) highlights.push(event);
-  }
+  const finale = scenes.at(-1)?.leave ?? TITLE;
   return {
-    events,
-    highlights,
     births,
+    scenes,
     stars,
     languages,
     finale,
-    duration: Math.ceil((finale + 3.4) * 100) / 100,
+    duration: Math.ceil((finale + RETURN + LAST_SHOT) * 100) / 100,
   };
 }
 
 export type ProfileStory = ReturnType<typeof profileStory>;
 
-export function momentAt(story: ProfileStory, seconds: number) {
-  return story.highlights.findLast((e) => e.time <= seconds);
+/** The star in front of the camera, or null in flight. */
+export function sceneAt(story: ProfileStory, seconds: number): Scene | null {
+  const scene = story.scenes.findLast(({ time }) => time <= seconds);
+  return scene && seconds < scene.leave + 0.45 ? scene : null;
+}
+
+/** Whether the picture of a star can change without the visitor noticing. */
+export const isOnStage = (scene: Scene, seconds: number) =>
+  seconds > scene.arrive - 1.5 && seconds < scene.leave + 1.2;
+
+/** Travelling between two stars is travelling between two dates. */
+export function dateAt(story: ProfileStory, seconds: number): number | null {
+  const index = story.scenes.findLastIndex(({ time }) => time <= seconds);
+  const from = story.scenes[Math.max(0, index)];
+  const to = story.scenes[index + 1];
+  const start = from?.date ?? null;
+  const end = to?.date ?? null;
+  if (!from || start === null || end === null || index < 0) return start;
+  return lerp(start, end, smoothstep(0, 1, clamp((seconds - from.leave) / FLIGHT)));
 }

@@ -1,8 +1,15 @@
 import type { History } from '../core/types.ts';
 import { type AtlasEntry, findEntry, slugOf } from './atlas.ts';
 import { ObservationError } from './client.ts';
-import { demo } from './demo.ts';
-import { type Directory, fetchGalaxy, type Galaxy, type Profile, type Tree } from './explore.ts';
+import { demo, demoStar } from './demo.ts';
+import {
+  type Directory,
+  fetchGalaxy,
+  type Galaxy,
+  type Profile,
+  type Project,
+  type Tree,
+} from './explore.ts';
 import type { IngestJob, IngestMessage } from './ingest.worker.ts';
 import { Preloader } from './preload.ts';
 
@@ -10,6 +17,8 @@ const previews = new Preloader();
 
 const base = `${import.meta.env.BASE_URL}stars/`;
 const CACHE_PREFIX = 'main-sequence:1:';
+/** Commits only, without the releases: enough for a film, not for a visit. */
+const SKETCH_PREFIX = 'main-sequence:sketch:1:';
 const CACHE_SECONDS = 24 * 3600;
 
 let atlas: Promise<AtlasEntry[]> | undefined;
@@ -36,22 +45,82 @@ export async function loadHistory(repo: string, options: LoadOptions): Promise<H
   const prepared = await previews.take(repo, options.signal);
   previews.budget.check();
   const project = galaxy?.items.find((p) => p.repo.toLowerCase() === repo.toLowerCase());
-  const known = project && {
-    full_name: project.repo,
-    language: project.language,
-    stargazers_count: project.stars,
-    archived: project.archived,
-    description: project.description,
-  };
+  const known = project && describe(project);
   const result = await ingest({ type: 'history', repo, prepared, known }, options);
   if (result.type !== 'history') throw new Error('Expected a commit history.');
   writeCache(repo, result.history);
   return result.history;
 }
 
+const describe = (project: Project) => ({
+  full_name: project.repo,
+  language: project.language,
+  stargazers_count: project.stars,
+  archived: project.archived,
+  description: project.description,
+});
+
+const savesData = () =>
+  !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+
+/**
+ * The commits of the repositories a film visits, one by one as they arrive. Some
+ * may never come, when the quota is low or GitHub too slow: the film goes on.
+ */
+export async function loadFilm(
+  projects: Project[],
+  recorded: boolean,
+  signal: AbortSignal,
+  onHistory: (history: History) => void,
+) {
+  if (recorded) {
+    onHistory(demoStar);
+    const response = await fetch(`${import.meta.env.BASE_URL}demo/${demo.target}.json`, { signal });
+    if (response.ok) for (const history of (await response.json()) as History[]) onHistory(history);
+    return;
+  }
+  const atlas = await loadAtlas();
+  let missing: Project[] = [];
+  for (const project of projects) {
+    const { repo } = project;
+    const known = readCache(repo) ?? readCache(repo, SKETCH_PREFIX);
+    if (signal.aborted) return;
+    if (known) onHistory(known);
+    else if (findEntry(atlas, repo)) onHistory(await loadHistory(repo, { signal }));
+    else missing.push(project);
+  }
+  if (savesData()) return;
+  for (const wait of [0, 4000]) {
+    if (missing.length === 0) return;
+    if (wait) await new Promise((done) => setTimeout(done, wait));
+    const counting: Project[] = [];
+    for (const project of missing) {
+      if (signal.aborted) return;
+      const { repo } = project;
+      const preview = await previews.peek(repo);
+      if (signal.aborted) return;
+      if (preview.counting) counting.push(project);
+      if (!preview.stats) continue;
+      try {
+        const known = describe(project);
+        const result = await ingest(
+          { type: 'sketch', repo, stats: preview.stats, known },
+          { signal },
+        );
+        if (result.type !== 'history') continue;
+        writeCache(repo, result.history, SKETCH_PREFIX);
+        onHistory(result.history);
+      } catch (error) {
+        // An empty repository has no commits to show.
+        if (!(error instanceof ObservationError)) throw error;
+      }
+    }
+    missing = counting;
+  }
+}
+
 export async function anticipate(repos: string[], signal: AbortSignal, automatic = false) {
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (connection?.saveData) return;
+  if (savesData()) return;
   const atlas = await loadAtlas();
   for (const repo of repos) {
     if (signal.aborted || document.hidden) return;
@@ -207,9 +276,9 @@ function ingest(
 }
 
 // Storage can be full or forbidden. The app works without it.
-function readCache(repo: string): History | null {
+function readCache(repo: string, prefix = CACHE_PREFIX): History | null {
   try {
-    const text = localStorage.getItem(CACHE_PREFIX + slugOf(repo));
+    const text = localStorage.getItem(prefix + slugOf(repo));
     const history = text ? (JSON.parse(text) as History) : null;
     const fresh = history && Date.now() / 1000 - history.fetchedAt < CACHE_SECONDS;
     return fresh ? history : null;
@@ -218,9 +287,9 @@ function readCache(repo: string): History | null {
   }
 }
 
-function writeCache(repo: string, history: History) {
+function writeCache(repo: string, history: History, prefix = CACHE_PREFIX) {
   try {
-    localStorage.setItem(CACHE_PREFIX + slugOf(repo), JSON.stringify(history));
+    localStorage.setItem(prefix + slugOf(repo), JSON.stringify(history));
   } catch {
     // Nothing to do: the next visit will ask GitHub again.
   }
