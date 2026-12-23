@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/harkham/main-sequence/compare/v0.1.0...v0.2.0) (2026-12-23)
+
+
+### Features
+
+* fly through a github account and explore repository maps ([5b2fe1a](https://github.com/harkham/main-sequence/commit/5b2fe1a79ae9edc6498594f70a21f37faa66c041))
+
+
+### Performance
+
+* **render:** preserve star detail as nebula resolution adapts ([8399bca](https://github.com/harkham/main-sequence/commit/8399bca106d34583b737a9f5860395d2a288ba18))
+
 ## 0.1.0 (2026-12-23)
 
 
