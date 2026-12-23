@@ -53,8 +53,8 @@ To choose a number yourself, for 1.0.0 say, put `Release-As: 1.0.0` in the body
 of a commit.
 
 On the release pull request, the checks wait for a click on _Approve workflows to
-run_, because it was opened by a workflow. They repeat what has already passed on
-`main`, so merging without them is safe.
+run_, because it was opened by a workflow. They are optional: the same ones run
+on `main` after the merge, before anything is released.
 
 ## Settings on GitHub, once
 
