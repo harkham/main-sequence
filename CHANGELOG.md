@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/harkham/main-sequence/compare/v0.3.0...v0.4.0) (2026-12-23)
+
+
+### Features
+
+* fast-forward the quiet years of a star ([0630a66](https://github.com/harkham/main-sequence/commit/0630a66ced2b03e1bb6d0f8fdd1befac1badb21e))
+
 ## [0.3.0](https://github.com/harkham/main-sequence/compare/v0.2.1...v0.3.0) (2026-12-23)
 
 
