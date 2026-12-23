@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/harkham/main-sequence/compare/v0.2.0...v0.2.1) (2026-12-23)
+
+
+### Bug fixes
+
+* **build:** show the commit used to build the published site ([e7199bd](https://github.com/harkham/main-sequence/commit/e7199bd8798ee0b0e562ce178abc899aaa90c5ec))
+
 ## [0.2.0](https://github.com/harkham/main-sequence/compare/v0.1.0...v0.2.0) (2026-12-23)
 
 
