@@ -28,7 +28,7 @@ pnpm dev
 ## From a GitHub account to a single file
 
 | [Galaxy](https://harkham.github.io/main-sequence/?galaxy=harkham&demo)                                                                   | [Code map](https://harkham.github.io/main-sequence/?map=harkham/main-sequence)                                                               |
-| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | [![Nine public repositories in the galaxy of @harkham](assets/galaxy.jpg)](https://harkham.github.io/main-sequence/?galaxy=harkham&demo) | [![Folders and files at the root of Main Sequence](assets/code-map.jpg)](https://harkham.github.io/main-sequence/?map=harkham/main-sequence) |
 
 1. Enter a GitHub username or organization. The film follows creation dates and the last push to each project if it happened on a later day. Quiet periods are compressed. Pause or scrub to revisit an event. In the final shot, lines connect projects that share a primary language.
@@ -117,13 +117,13 @@ flowchart LR
 
 The browser connects directly to GitHub. [GitHub limits anonymous REST requests](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-unauthenticated-users) to **60 per hour per public IP address**. People on the same office network can share a quota. Visitors on different public IPs have separate quotas.
 
-| Action | Typical API requests |
-| --- | --- |
-| Play the recorded demo, open its Main Sequence star or browse the Atlas stars | 0 |
-| Load a live account | 1 per 100 public repositories, plus up to 2 automatic previews per hour |
-| Open a new star directly | 5 |
-| Open a star from a live account | 4, or 3 if contributor statistics are ready in the browser |
-| Read a code map | 1 for a complete tree, more if GitHub truncates it |
+| Action                                                                        | Typical API requests                                                    |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Play the recorded demo, open its Main Sequence star or browse the Atlas stars | 0                                                                       |
+| Load a live account                                                           | 1 per 100 public repositories, plus up to 2 automatic previews per hour |
+| Open a new star directly                                                      | 5                                                                       |
+| Open a star from a live account                                               | 4, or 3 if contributor statistics are ready in the browser              |
+| Read a code map                                                               | 1 for a complete tree, more if GitHub truncates it                      |
 
 The film and map share a budget of four previews per hour, including at most two during automatic playback. The map can prepare a project on hover or keyboard focus. Previews only request contributor statistics and stop when GitHub reports 20 or fewer requests remaining. Only opening a star can trigger retries while GitHub counts commits.
 
