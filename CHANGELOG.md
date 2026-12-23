@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/harkham/main-sequence/compare/v0.2.1...v0.3.0) (2026-12-23)
+
+
+### Features
+
+* fly through an account in 3d and replay the life of each star ([8d23e2e](https://github.com/harkham/main-sequence/commit/8d23e2e06d43c2beb24b87adce8cdef4e7346bf2))
+
 ## [0.2.1](https://github.com/harkham/main-sequence/compare/v0.2.0...v0.2.1) (2026-12-23)
 
 
