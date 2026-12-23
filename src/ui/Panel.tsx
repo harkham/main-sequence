@@ -1,0 +1,119 @@
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { renderCard } from '../core/card.ts';
+import { dateOfWeek, formatMonth } from '../core/format.ts';
+import { BIRTH, BURN } from '../core/life.ts';
+import { captionAt, forecast, readings } from '../core/narrative.ts';
+import { slugOf } from '../github/atlas.ts';
+import { displayRadius } from '../render/direction.ts';
+import { useStore } from './store.ts';
+
+/** What we know about the star on stage, at the moment on screen. */
+export function Panel() {
+  const life = useStore((s) => s.life);
+  const star = useStore((s) => s.star);
+  const stopCommits = useStore((s) => s.stopCommits);
+  const resumeCommits = useStore((s) => s.resumeCommits);
+  const name = useRef<HTMLHeadingElement>(null);
+
+  // The name swells and shrinks with the star.
+  useEffect(() => {
+    const element = name.current;
+    if (!element || !star) return;
+    const size = Math.min(1, Math.max(0, (displayRadius(star) - 0.1) / 2.3));
+    element.style.setProperty('--width', `${75 + 50 * size}`);
+  }, [star]);
+
+  if (!life || !star) return null;
+  const { history } = life;
+  const [owner = '', repo = ''] = history.repo.split('/');
+  const caption = captionAt(life, star);
+  const epilogue = star.time > BIRTH + BURN + 0.01;
+  const date = formatMonth(dateOfWeek(history.startWeek, star.week));
+
+  return (
+    <article className="panel">
+      <p className="owner">
+        <a href={`https://github.com/${history.repo}`}>{owner}</a>
+      </p>
+      <h1
+        className="name"
+        ref={name}
+        style={{ '--length': Math.max(5, repo.length) } as CSSProperties}
+      >
+        {repo}
+      </h1>
+      <div className="caption">
+        <h2 aria-live="polite">{caption.title}</h2>
+        <p>{caption.text}</p>
+      </div>
+      <dl className="readings">
+        {readings(life, star).map(({ label, value, meaning }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+            <dd className="meaning">{meaning}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="date">
+        {star.phase === 'nebula'
+          ? `Before ${date}`
+          : epilogue
+            ? life.hypothetical
+              ? 'A future that has not happened'
+              : `After ${date}`
+            : date}
+      </p>
+      {!life.dead && (
+        <div className="fate">
+          {life.hypothetical ? (
+            <button type="button" className="quiet" onClick={resumeCommits}>
+              Bring the commits back
+            </button>
+          ) : (
+            <>
+              <p>{forecast(life)}</p>
+              <button type="button" className="quiet" onClick={stopCommits}>
+                Stop all commits
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function ShareButtons() {
+  const life = useStore((s) => s.life);
+  const [copied, setCopied] = useState(false);
+  if (!life) return null;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      window.prompt('Copy this link', window.location.href);
+    }
+  };
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([renderCard(life)], { type: 'image/svg+xml' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${slugOf(life.history.repo)}.svg`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <>
+      <button type="button" onClick={save} title="An SVG portrait for your README">
+        Save card
+      </button>
+      <button type="button" onClick={copy}>
+        <span aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</span>
+      </button>
+    </>
+  );
+}

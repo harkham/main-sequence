@@ -1,0 +1,39 @@
+name: Commit messages
+
+# The next version number is computed from these messages, so they are checked.
+# A file of its own: editing a title must not start, or skip, the tests.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commits-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  messages:
+    name: Conventional Commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check every commit
+        run: pnpm commitlint --from "$FROM" --to "$TO" --verbose
+        env:
+          FROM: ${{ github.event.pull_request.base.sha }}
+          TO: ${{ github.event.pull_request.head.sha }}
+      # "Squash and merge" turns the title into the commit message.
+      - name: Check the title
+        run: printf '%s\n' "$TITLE" | pnpm commitlint --verbose
+        env:
+          TITLE: ${{ github.event.pull_request.title }}

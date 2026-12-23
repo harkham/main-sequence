@@ -1,0 +1,78 @@
+name: Release
+
+# Every push to main runs the checks, then updates a release pull request.
+# Merging that pull request creates the tag and the GitHub release.
+on:
+  push:
+    branches: [main]
+  # Puts the current code online again, without a new version.
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  release:
+    name: Prepare or publish the release
+    needs: checks
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+
+  # Off until the repository variable DEPLOY_PAGES is set to "true".
+  # In this file rather than in one of its own: a tag created with the default
+  # token does not start other workflows.
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: [checks, release]
+    if: >-
+      ${{
+        !cancelled() && vars.DEPLOY_PAGES == 'true' && needs.checks.result == 'success' &&
+        (needs.release.outputs.created == 'true' || github.event_name == 'workflow_dispatch')
+      }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.tag || github.ref }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/configure-pages@v6
+        id: pages
+      - run: pnpm build
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - uses: actions/deploy-pages@v5
+        id: deployment

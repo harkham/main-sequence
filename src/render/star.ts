@@ -1,0 +1,227 @@
+import {
+  AdditiveBlending,
+  type Camera,
+  Color,
+  type Data3DTexture,
+  Group,
+  Mesh,
+  PlaneGeometry,
+  ShaderMaterial,
+  SphereGeometry,
+} from 'three';
+import type { StarState } from '../core/life.ts';
+import { blackbody, clamp, lerp, plateau } from '../core/physics.ts';
+import { NOISE_GLSL } from './noise.ts';
+
+/** Half-width of the corona, in star radii. */
+const CORONA_EXTENT = 5;
+
+const surfaceVertex = /* glsl */ `
+varying vec3 vNormalObject;
+varying vec3 vNormalView;
+varying vec3 vToEye;
+void main() {
+  vNormalObject = normalize(position);
+  vNormalView = normalize(normalMatrix * normal);
+  vec4 view = modelViewMatrix * vec4(position, 1.0);
+  vToEye = -view.xyz;
+  gl_Position = projectionMatrix * view;
+}`;
+
+const surfaceFragment = /* glsl */ `
+${NOISE_GLSL}
+uniform float uTime, uScale, uChurn, uContrast, uSpots, uGain, uSeed;
+uniform vec3 uCool, uWarm, uHot;
+varying vec3 vNormalObject;
+varying vec3 vNormalView;
+varying vec3 vToEye;
+void main() {
+  vec3 p = vNormalObject * uScale + uSeed;
+  float t = uTime * 0.05;
+
+  // Plasma is dragged by slow currents before it boils in convection cells.
+  vec3 current = vec3(
+    gradientNoise(p * 0.6 + vec3(t, 0.0, 3.1)),
+    gradientNoise(p * 0.6 + vec3(7.3, t, 0.0)),
+    gradientNoise(p * 0.6 + vec3(0.0, 1.9, t))) - 0.5;
+  vec3 q = p + current * uChurn;
+  float large = cells(q + vec3(0.0, t * 1.3, 0.0));
+  float small = cells(q * 2.7 - vec3(t * 2.0, 0.0, 0.0));
+  float fine = fbm(q * 3.1 + t * 2.0);
+  float heat = 0.46 * large + 0.24 * small + 0.42 * fine;
+
+  // Bright filaments where currents meet.
+  float web = pow(ridge(fbm(q * 0.9 - t)), 5.0);
+  heat += 0.16 * web;
+
+  float spot = smoothstep(0.60, 0.70, fbm(vNormalObject * 2.3 + uSeed + t * 0.25));
+  heat -= spot * uSpots;
+
+  heat = mix(0.52, heat, uContrast);
+  vec3 color = mix(uCool, uWarm, smoothstep(0.12, 0.52, heat));
+  color = mix(color, uHot, smoothstep(0.5, 0.95, heat));
+  float power = mix(0.34, 1.25, smoothstep(0.16, 0.9, heat));
+  power += 1.5 * pow(smoothstep(0.58, 1.0, heat), 2.0);
+
+  // The edge of a star shows its higher, cooler layers.
+  float mu = clamp(dot(normalize(vNormalView), normalize(vToEye)), 0.0, 1.0);
+  float limb = 1.0 - 0.6 * (1.0 - pow(mu, 0.7));
+  color = mix(uCool, color, smoothstep(-0.1, 0.6, mu));
+  // Detail smears out at grazing angles, where we look through more plasma.
+  power = mix(1.0, power, smoothstep(0.0, 0.45, mu));
+  gl_FragColor = vec4(color * power * limb * uGain, 1.0);
+}`;
+
+const coronaVertex = /* glsl */ `
+varying vec2 vPosition;
+void main() {
+  vPosition = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const coronaFragment = /* glsl */ `
+${NOISE_GLSL}
+uniform float uTime, uActivity, uGain, uFlare, uSeed, uSwollen;
+uniform vec3 uWarm, uHot;
+varying vec2 vPosition;
+void main() {
+  float r = length(vPosition);
+  if (r > ${CORONA_EXTENT}.0) discard;
+  vec2 direction = vPosition / max(r, 1e-4);
+  float t = uTime * 0.12;
+  float height = max(r - 1.0, 0.0);
+
+  // Sampling along the direction makes streamers radial without any seam.
+  float broad = fbm(vec3(direction * 1.5, height * 0.35 - t * 0.5 + uSeed));
+  float narrow = fbm(vec3(direction * 5.0, height * 0.6 - t + uSeed));
+  float streamers = pow(smoothstep(0.28, 0.78, broad), 1.5) * (0.5 + 1.1 * narrow);
+
+  float haze = 0.62 * exp(-height * mix(5.0, 3.0, uSwollen)) + 0.035 / (0.35 + height * height * 1.6);
+  float reach = mix(2.6, 1.25, uActivity) / (1.0 + uFlare);
+  float rays = streamers * exp(-height * reach) * (0.32 + 0.75 * uActivity + uFlare);
+
+  // Prominences: arcs of plasma held above the limb by magnetic fields.
+  float arc = pow(ridge(fbm(vec3(vPosition * 2.6, uSeed + t * 0.35))), 14.0);
+  float gate = smoothstep(0.52, 0.72, gradientNoise(vec3(direction * 1.9, uSeed + t * 0.2)));
+  float prominence = arc * gate * exp(-height * 9.0) * (0.6 + 3.0 * uActivity + 4.0 * uFlare);
+
+  vec3 color = mix(uWarm, uHot, 0.35) * (haze + rays) + uWarm * prominence * 2.2;
+  float edge = 1.0 - smoothstep(2.6, ${CORONA_EXTENT}.0, r);
+  float disc = smoothstep(0.9, 1.01, r);
+  gl_FragColor = vec4(color * edge * disc * uGain, 1.0);
+}`;
+
+/** The burning star: its surface, and the atmosphere around it. */
+export class StarBody {
+  readonly group = new Group();
+  readonly #surface: ShaderMaterial;
+  readonly #corona: ShaderMaterial;
+  readonly #sphere: Mesh;
+  readonly #halo: Mesh;
+
+  constructor(noise: Data3DTexture) {
+    const color = () => ({ value: new Color(1, 1, 1) });
+    this.#surface = new ShaderMaterial({
+      vertexShader: surfaceVertex,
+      fragmentShader: surfaceFragment,
+      uniforms: {
+        uNoise: { value: noise },
+        uTime: { value: 0 },
+        uScale: { value: 6 },
+        uChurn: { value: 1.5 },
+        uContrast: { value: 1 },
+        uSpots: { value: 0 },
+        uGain: { value: 1 },
+        uSeed: { value: 0 },
+        uCool: color(),
+        uWarm: color(),
+        uHot: color(),
+      },
+    });
+    this.#corona = new ShaderMaterial({
+      vertexShader: coronaVertex,
+      fragmentShader: coronaFragment,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: {
+        uNoise: { value: noise },
+        uTime: { value: 0 },
+        uActivity: { value: 0 },
+        uGain: { value: 1 },
+        uFlare: { value: 0 },
+        uSwollen: { value: 0 },
+        uSeed: { value: 0 },
+        uWarm: color(),
+        uHot: color(),
+      },
+    });
+    this.#sphere = new Mesh(new SphereGeometry(1, 128, 96), this.#surface);
+    this.#halo = new Mesh(new PlaneGeometry(CORONA_EXTENT * 2, CORONA_EXTENT * 2), this.#corona);
+    this.#halo.renderOrder = 2;
+    this.group.add(this.#sphere, this.#halo);
+  }
+
+  set seed(seed: number) {
+    this.#uniform(this.#surface, 'uSeed').value = seed;
+    this.#uniform(this.#corona, 'uSeed').value = seed;
+  }
+
+  #uniform(material: ShaderMaterial, name: string) {
+    return material.uniforms[name] as { value: unknown };
+  }
+
+  update(state: StarState, radius: number, flare: number, clock: number, camera: Camera) {
+    this.group.visible = state.ignition > 0.02 && radius > 0;
+    if (!this.group.visible) return;
+
+    const { temperature, ignition, vitality } = state;
+    const swollen = clamp(Math.log10(Math.max(1, state.radius)) / 2.6);
+    // Hot stars have smooth, radiative surfaces. Cool ones boil.
+    const boil = 1 - clamp((temperature - 5000) / 30_000);
+    const tremble = state.implosion > 0 ? Math.sin(clock * 60) * 0.02 * state.implosion : 0;
+
+    this.#sphere.scale.setScalar(radius * (1 + tremble));
+    this.#sphere.rotation.y = clock * lerp(0.05, 0.012, swollen);
+    const surface = this.#surface.uniforms;
+    const set = (material: typeof surface, name: string, value: number) => {
+      const uniform = material[name];
+      if (uniform) uniform.value = value;
+    };
+    set(surface, 'uTime', clock);
+    set(surface, 'uScale', lerp(6.5, 3.6, swollen));
+    set(surface, 'uChurn', lerp(1.7, 1.15, swollen));
+    set(surface, 'uContrast', state.remnant ? 0.25 : lerp(0.7, 1.1, boil));
+    set(surface, 'uSpots', 0.55 * boil * clamp(state.activity * 1.4));
+    // A white star has no colour to tell it from the Moon. It needs more light.
+    const white = plateau(5500, 7500, 9500, 14_000, temperature);
+    const burst = state.remnant ? 3 : state.implosion * 4;
+    set(surface, 'uGain', ignition * (0.8 + 0.25 * vitality + 0.35 * white + flare * 1.2 + burst));
+    // Cooler patches are golden on a star like the Sun, and a deeper blue on a hot one.
+    const sunny = plateau(3500, 5500, 7000, 9000, temperature);
+    const cool = Math.max(temperature * 0.68, Math.min(temperature * (1 - 0.2 * sunny), 11_000));
+    surface.uCool?.value.setRGB(...blackbody(cool, 3.4));
+    // Embers are so bright that the eye, like a camera, sees them nearly white.
+    const ember = state.phase === 'shedding' || state.remnant !== null;
+    surface.uWarm?.value.setRGB(...blackbody(temperature, ember ? 1 : 2.5));
+    surface.uHot?.value.setRGB(...blackbody(temperature * lerp(1.3, 1.1, sunny), 1.6));
+
+    const corona = this.#corona.uniforms;
+    this.#halo.scale.setScalar(radius);
+    this.#halo.quaternion.copy(camera.quaternion);
+    set(corona, 'uTime', clock);
+    set(corona, 'uActivity', clamp(0.25 * vitality + 0.75 * state.activity));
+    set(corona, 'uFlare', flare);
+    set(corona, 'uSwollen', swollen);
+    set(corona, 'uGain', ignition * (state.remnant ? 1.5 : lerp(0.62, 0.42, swollen)));
+    corona.uWarm?.value.setRGB(...blackbody(temperature, 2.3));
+    corona.uHot?.value.setRGB(...blackbody(temperature * 1.35, 1.3));
+  }
+
+  dispose() {
+    this.#sphere.geometry.dispose();
+    this.#halo.geometry.dispose();
+    this.#surface.dispose();
+    this.#corona.dispose();
+  }
+}

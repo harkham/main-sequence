@@ -1,0 +1,306 @@
+import {
+  BlendFunction,
+  BloomEffect,
+  EffectComposer,
+  EffectPass,
+  NoiseEffect,
+  RenderPass,
+  ToneMappingEffect,
+  ToneMappingMode,
+} from 'postprocessing';
+import {
+  HalfFloatType,
+  NoToneMapping,
+  PerspectiveCamera,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { Life, StarState } from '../core/life.ts';
+import { clamp, smoothstep } from '../core/physics.ts';
+import { hash } from '../core/random.ts';
+import { BlackHole, VEIL } from './black-hole.ts';
+import { Blast } from './blast.ts';
+import {
+  blastAt,
+  cameraDistance,
+  displayRadius,
+  flareAt,
+  flashAt,
+  gasAt,
+  HOLE_RADIUS,
+  type Rgb,
+} from './direction.ts';
+import { Gas } from './gas.ts';
+import { languageColor } from './languages.ts';
+import { createNoiseTexture } from './noise.ts';
+import { PlanetSystem, type PlanetView } from './planets.ts';
+import { Pulsar } from './pulsar.ts';
+import { Quality } from './quality.ts';
+import { BrightStars, bakeSky, SKY_GAIN } from './sky.ts';
+import { StarBody } from './star.ts';
+
+const BLOOM = 0.8;
+/** Canvas pixels for each CSS pixel. More would cost frames, and show little. */
+const HIGHEST_RATIO = 1.5;
+
+export interface EngineOptions {
+  reducedMotion: boolean;
+}
+
+export interface ScreenPlanet extends PlanetView {
+  x: number;
+  y: number;
+  /** Radius on the page, in pixels. */
+  size: number;
+  /** Behind the star. */
+  hidden: boolean;
+}
+
+/**
+ * Draws a state of the simulation. It keeps no memory of what came before,
+ * except for the camera and the slow churn of the plasma.
+ */
+export class Engine {
+  readonly #renderer: WebGLRenderer;
+  readonly #composer: EffectComposer;
+  readonly #bloom: BloomEffect;
+  readonly #scene = new Scene();
+  readonly #camera = new PerspectiveCamera(34, 1, 0.1, 500);
+  readonly #controls: OrbitControls;
+  readonly #star: StarBody;
+  readonly #gas: Gas;
+  readonly #hole: BlackHole;
+  readonly #planets: PlanetSystem;
+  readonly #pulsar = new Pulsar();
+  readonly #blast = new Blast();
+  readonly #stars = new BrightStars();
+  readonly #disposables: { dispose(): void }[];
+  readonly #reducedMotion: boolean;
+  readonly #projected = new Vector3();
+
+  #life: Life | null = null;
+  #seed = 0;
+  #tint: Rgb = [1, 1, 1];
+  #clock = 0;
+  #width = 1;
+  #height = 1;
+  readonly #highestRatio: number;
+  readonly #quality = new Quality();
+  #distance = 0;
+  /** Radii of what hides the gas, and the planets, that are behind it. */
+  #solid = 0;
+  #veil = 0;
+  #zoom = 1;
+
+  /** Login of the contributor whose planet is highlighted. */
+  hovered: string | null = null;
+
+  constructor(canvas: HTMLCanvasElement, options: EngineOptions) {
+    this.#reducedMotion = options.reducedMotion;
+    this.#renderer = new WebGLRenderer({
+      canvas,
+      antialias: false,
+      stencil: false,
+      depth: false,
+      powerPreference: 'high-performance',
+    });
+    this.#renderer.toneMapping = NoToneMapping;
+
+    const small = Math.min(window.innerWidth, window.innerHeight) < 600;
+    this.#highestRatio = Math.min(window.devicePixelRatio, HIGHEST_RATIO);
+
+    const noise = createNoiseTexture();
+    const sky = bakeSky(this.#renderer, noise, small ? 1024 : 1536);
+    this.#scene.background = sky;
+    this.#scene.backgroundIntensity = SKY_GAIN;
+
+    this.#star = new StarBody(noise);
+    this.#planets = new PlanetSystem(noise);
+    this.#hole = new BlackHole(noise, sky, small ? 60 : 80, SKY_GAIN);
+    this.#gas = new Gas(noise, small ? 48 : 72);
+    this.#scene.add(
+      this.#stars.points,
+      this.#star.group,
+      this.#planets.group,
+      this.#hole.mesh,
+      this.#gas.layer,
+      this.#blast.group,
+      this.#pulsar.group,
+    );
+
+    this.#camera.position.set(0, 0.19, 1);
+    this.#controls = new OrbitControls(this.#camera, canvas);
+    this.#controls.enableDamping = true;
+    this.#controls.dampingFactor = 0.05;
+    this.#controls.enablePan = false;
+    this.#controls.enableZoom = false;
+    this.#controls.minPolarAngle = 0.35;
+    this.#controls.maxPolarAngle = Math.PI - 0.35;
+    this.#controls.rotateSpeed = 0.55;
+    this.#controls.autoRotate = !options.reducedMotion;
+    this.#controls.autoRotateSpeed = 0.18;
+    canvas.addEventListener('wheel', this.#onWheel, { passive: false });
+
+    this.#bloom = new BloomEffect({
+      mipmapBlur: true,
+      intensity: BLOOM,
+      radius: 0.78,
+      luminanceThreshold: 0.62,
+      luminanceSmoothing: 0.35,
+    });
+    const grain = new NoiseEffect({ blendFunction: BlendFunction.ADD, premultiply: true });
+    grain.blendMode.opacity.value = 0.035;
+    this.#composer = new EffectComposer(this.#renderer, {
+      frameBufferType: HalfFloatType,
+      // The finer the pixels, the less each of them needs smoothing.
+      multisampling: small ? 0 : this.#highestRatio > 1.25 ? 2 : 4,
+    });
+    this.#composer.addPass(new RenderPass(this.#scene, this.#camera));
+    this.#composer.addPass(
+      new EffectPass(
+        this.#camera,
+        this.#bloom,
+        new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
+        grain,
+      ),
+    );
+
+    this.#disposables = [
+      noise,
+      sky,
+      this.#star,
+      this.#planets,
+      this.#hole,
+      this.#gas,
+      this.#blast,
+      this.#pulsar,
+      this.#stars,
+      this.#controls,
+      this.#composer,
+      this.#renderer,
+    ];
+  }
+
+  load(life: Life) {
+    const same = this.#life?.history.repo === life.history.repo;
+    this.#life = life;
+    if (same) return;
+    this.#seed = (hash(life.history.repo) % 1000) / 10;
+    this.#star.seed = this.#seed;
+    this.#tint = languageColor(life.history.language);
+    this.#planets.load(life);
+    this.#zoom = 1;
+  }
+
+  resize(width: number, height: number) {
+    this.#width = Math.max(1, width);
+    this.#height = Math.max(1, height);
+    const { aspect } = this.#camera;
+    this.#camera.aspect = this.#width / this.#height;
+    // Text sits on the left of wide screens, and at the bottom of tall ones.
+    const wide = this.#camera.aspect > 1;
+    const shiftX = wide ? -0.17 * this.#width : 0;
+    const shiftY = wide ? 0.035 * this.#height : 0.2 * this.#height;
+    this.#camera.setViewOffset(
+      this.#width,
+      this.#height,
+      shiftX,
+      shiftY,
+      this.#width,
+      this.#height,
+    );
+    this.#camera.updateProjectionMatrix();
+    if (aspect > 1 !== wide) this.#distance = 0;
+    this.#applyRatio();
+  }
+
+  render(state: StarState, delta: number) {
+    const life = this.#life;
+    if (!life) return;
+    if (this.#quality.observe(delta)) this.#applyRatio();
+    this.#clock += delta * (this.#reducedMotion ? 0.12 : 1);
+    const clock = this.#clock;
+    const radius = displayRadius(state);
+    const flash = this.#reducedMotion ? 0 : flashAt(state);
+
+    this.#moveCamera(state, delta, flash);
+    this.#star.update(state, radius, flareAt(life, state), clock, this.#camera);
+    this.#planets.update(state, clock, this.hovered, this.#camera.position);
+    this.#blast.update(blastAt(life, state));
+    this.#hole.update(
+      HOLE_RADIUS,
+      state.remnant === 'black-hole' ? smoothstep(1.2, 5, state.ejecta) : 0,
+      clock,
+    );
+    this.#pulsar.update(
+      state.remnant === 'neutron-star' ? smoothstep(1.5, 6, state.ejecta) : 0,
+      clock,
+    );
+    // Nothing must show through the star, nor through the shadow of the hole.
+    const body = state.remnant === 'black-hole' ? HOLE_RADIUS * 2.55 : radius;
+    this.#solid = state.ignition > 0.35 ? body : 0;
+    this.#veil = state.remnant === 'black-hole' ? HOLE_RADIUS * VEIL : this.#solid;
+    this.#gas.update(gasAt(state, this.#tint), this.#solid, this.#seed, clock);
+    this.#bloom.intensity = BLOOM + flash * 6;
+
+    this.#gas.render(this.#renderer, this.#camera);
+    this.#composer.render(delta);
+  }
+
+  /** Where the planets are on the page, for labels and for the pointer. */
+  screenPlanets(): ScreenPlanet[] {
+    // Pixels covered by one unit, at one unit from the camera.
+    const focal = this.#height / 2 / Math.tan((this.#camera.fov * Math.PI) / 360);
+    const eye = this.#camera.position;
+    return this.#planets.views().map((planet) => {
+      const distance = planet.position.distanceTo(eye);
+      // The star is at the origin: how far along the line of sight, and how far beside it?
+      const along = eye.dot(this.#projected.copy(eye).sub(planet.position)) / distance;
+      const beside = Math.sqrt(Math.max(0, eye.lengthSq() - along * along));
+      const p = this.#projected.copy(planet.position).project(this.#camera);
+      return {
+        ...planet,
+        x: ((p.x + 1) / 2) * this.#width,
+        y: ((1 - p.y) / 2) * this.#height,
+        size: (planet.radius * focal) / distance,
+        hidden: along < distance && beside < this.#veil,
+      };
+    });
+  }
+
+  dispose() {
+    this.#renderer.domElement.removeEventListener('wheel', this.#onWheel);
+    for (const item of this.#disposables) item.dispose();
+  }
+
+  #moveCamera(state: StarState, delta: number, flash: number) {
+    const target = cameraDistance(state) * (this.#camera.aspect < 1 ? 1.35 : 1);
+    const ease = 1 - Math.exp(-delta * (state.phase === 'supernova' ? 3 : 1.6));
+    this.#distance =
+      this.#distance === 0 ? target : this.#distance + (target - this.#distance) * ease;
+    this.#controls.update(delta);
+    this.#camera.position.setLength(this.#distance * this.#zoom);
+    if (flash > 0.01) {
+      this.#camera.rotateX(Math.sin(this.#clock * 47) * flash * 0.008);
+      this.#camera.rotateY(Math.cos(this.#clock * 39) * flash * 0.008);
+    }
+    this.#camera.updateMatrixWorld();
+  }
+
+  #onWheel = (event: WheelEvent) => {
+    event.preventDefault();
+    this.#zoom = clamp(this.#zoom * Math.exp(event.deltaY * 0.0012), 0.45, 2.2);
+  };
+
+  #applyRatio() {
+    const quality = this.#quality.value;
+    const ratio = this.#highestRatio * quality;
+    this.#renderer.setPixelRatio(ratio);
+    this.#composer.setSize(this.#width, this.#height);
+    this.#gas.setSize(this.#width * quality, this.#height * quality);
+    this.#stars.pixelRatio = ratio;
+    this.#blast.pixelRatio = ratio;
+  }
+}

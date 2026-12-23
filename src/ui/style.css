@@ -1,0 +1,852 @@
+:root {
+  --starlight: rgb(255 214 170);
+  --space: #000;
+  --ink: #fff;
+  --ink-soft: #c3c8d4;
+  --veil: rgb(255 255 255 / 0.12);
+  --gutter: clamp(18px, 3.2vw, 48px);
+  color-scheme: dark;
+  font-family: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  background: var(--space);
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--starlight);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--starlight);
+  color: #000;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Layout: the star fills the window, everything else floats in front of it. */
+
+.app {
+  position: relative;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: clip;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+}
+
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+/* The sky fades in once there is something to see. */
+.stage canvas {
+  opacity: 0;
+  transition: opacity 1.4s ease-out;
+}
+
+.stage canvas[data-ready] {
+  opacity: 1;
+}
+
+.stage canvas:active {
+  cursor: grabbing;
+}
+
+.masthead,
+main,
+.timeline {
+  position: relative;
+  pointer-events: none;
+}
+
+.masthead > *,
+main > * > *,
+.timeline > * {
+  pointer-events: auto;
+}
+
+/* Shade behind the text, so that it stays legible in front of any nebula. */
+.stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to top, rgb(0 0 0 / 0.8), transparent 130px),
+    linear-gradient(to right, rgb(0 0 0 / 0.66), rgb(0 0 0 / 0.5) 26%, transparent 52%);
+}
+
+/* Masthead */
+
+.masthead {
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px 28px;
+  padding: 18px var(--gutter);
+}
+
+.masthead nav {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+  margin-right: -14px;
+  white-space: nowrap;
+}
+
+.masthead nav button,
+.wordmark {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+}
+
+.masthead nav button:hover {
+  background: var(--veil);
+}
+
+/* On one line where there is room for it, on two where there is not. */
+.wordmark {
+  flex: 1 0 auto;
+  width: min-content;
+  max-width: max-content;
+  margin-left: -14px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-align: left;
+}
+
+/* Search */
+
+.search {
+  width: min(100%, 420px);
+}
+
+.field {
+  display: flex;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgb(38 42 54 / 0.72);
+  backdrop-filter: blur(14px);
+}
+
+.field:focus-within {
+  outline: 2px solid var(--starlight);
+}
+
+.field input {
+  flex: 1;
+  width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  outline: 0;
+  background: none;
+  text-overflow: ellipsis;
+}
+
+.field input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+.field button {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 8px;
+  background: var(--starlight);
+  color: #000;
+  font-weight: 650;
+}
+
+.field button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.status {
+  max-width: 46ch;
+  padding: 8px 4px 0;
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+.status:empty {
+  display: none;
+}
+
+.status[data-error="true"] {
+  color: #fff;
+  font-weight: 550;
+}
+
+/* Introduction */
+
+main {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--gutter);
+}
+
+.intro {
+  width: min(100%, 620px);
+  padding: 24px 0 9vh;
+}
+
+.intro h1 {
+  max-width: 9ch;
+  font-size: clamp(3.1rem, 7.4vw, 6.6rem);
+  font-weight: 750;
+  font-stretch: 88%;
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.intro > p {
+  max-width: 42ch;
+  margin: 26px 0 28px;
+  font-size: 1.1875rem;
+  color: var(--ink-soft);
+}
+
+.intro ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+  max-width: 460px;
+  margin-top: 18px;
+}
+
+.intro li button {
+  min-height: 36px;
+  padding: 0;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.3);
+  text-underline-offset: 0.3em;
+}
+
+.intro li button:hover {
+  color: var(--ink);
+  text-decoration-color: var(--starlight);
+}
+
+/* Colophon */
+
+.colophon {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 24px;
+  padding: 0 var(--gutter) 22px;
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+.colophon a:hover {
+  color: var(--ink);
+}
+
+/* Panel */
+
+.panel {
+  width: min(100%, 560px);
+  padding: 8px 0 20px;
+  text-shadow: 0 0 18px rgb(0 0 0 / 0.75);
+}
+
+.panel > * {
+  width: fit-content;
+}
+
+.owner {
+  font-size: 1.125rem;
+  color: var(--ink-soft);
+}
+
+.owner a {
+  text-decoration: none;
+}
+
+.owner a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.name {
+  --width: 100;
+  font-size: clamp(2.6rem, calc(62vw / var(--length)), 8.4rem);
+  font-weight: 800;
+  font-variation-settings: "wdth" var(--width);
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  margin: 2px 0 0 -0.04em;
+}
+
+.caption {
+  min-height: 7.4rem;
+  margin-top: 22px;
+}
+
+.caption h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--starlight);
+}
+
+.caption p {
+  max-width: 40ch;
+  margin-top: 6px;
+  font-size: 1.0625rem;
+}
+
+.readings {
+  display: grid;
+  gap: 5px;
+}
+
+.readings div {
+  display: grid;
+  grid-template-columns: 5.2rem 7.6rem auto;
+  align-items: baseline;
+}
+
+.readings dt,
+.meaning {
+  color: var(--ink-soft);
+}
+
+.readings dd {
+  font-weight: 650;
+}
+
+.readings .meaning {
+  font-weight: 400;
+}
+
+.date {
+  margin-top: 18px;
+}
+
+.fate {
+  max-width: 44ch;
+  margin-top: 18px;
+}
+
+.fate p {
+  margin-bottom: 10px;
+  color: var(--ink-soft);
+}
+
+.quiet {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  background: rgb(38 42 54 / 0.72);
+  backdrop-filter: blur(14px);
+  font-weight: 600;
+}
+
+.quiet:hover {
+  background: var(--starlight);
+  color: #000;
+}
+
+.notice {
+  max-width: 44ch;
+  margin-left: auto;
+}
+
+/* Timeline: the spectrum of the star, spread over its whole life. */
+
+.timeline {
+  z-index: 1;
+  display: flex;
+  gap: 20px;
+  padding: 0 0 14px var(--gutter);
+}
+
+.play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-top: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--starlight);
+  color: #000;
+}
+
+.play svg {
+  width: 26px;
+}
+
+.track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding-top: 24px;
+}
+
+.band {
+  --progress: 0;
+  position: relative;
+  height: 64px;
+  overflow: hidden;
+  cursor: ew-resize;
+  touch-action: none;
+  background: #000;
+}
+
+.band canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.unseen {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.62);
+  transform-origin: right;
+  transform: scaleX(calc(1 - var(--progress)));
+}
+
+.playhead {
+  position: absolute;
+  inset: 0;
+  transform: translateX(calc(var(--progress) * 100%));
+}
+
+.playhead::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -1px;
+  width: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5);
+}
+
+.events button {
+  position: absolute;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  padding: 0;
+}
+
+.events button::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  bottom: 3px;
+  width: 2px;
+  height: 9px;
+  background: var(--ink-soft);
+}
+
+.events button:hover::before,
+.events button:focus-visible::before {
+  height: 14px;
+  background: #fff;
+}
+
+.events span {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  /* Slides from left to right along the band, so that it never leaves it. */
+  translate: calc(var(--share) * -100%) 0;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #fff;
+  color: #000;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.events button:hover span,
+.events button:focus-visible span {
+  opacity: 1;
+}
+
+.years {
+  position: relative;
+  height: 26px;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.years span {
+  position: absolute;
+  top: 6px;
+  white-space: nowrap;
+}
+
+.years .after {
+  color: var(--ink);
+}
+
+.planet-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  opacity: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-shadow:
+    0 0 4px #000,
+    0 0 14px #000;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.planet-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff;
+  color: #000;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.planet-card strong {
+  display: block;
+  font-size: 1rem;
+}
+
+/* Atlas */
+
+.atlas {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 24px var(--gutter) 12px;
+  border: 0;
+  background: #000;
+  color: var(--ink);
+}
+
+.atlas[open] {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 12px;
+}
+
+.atlas header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.atlas h2 {
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.atlas header p {
+  max-width: 62ch;
+  margin-top: 8px;
+  color: var(--ink-soft);
+}
+
+.diagram {
+  min-height: 380px;
+  overflow: clip;
+  overflow-clip-margin: 16px;
+}
+
+.diagram svg {
+  display: block;
+  overflow: visible;
+}
+
+.axis text {
+  fill: var(--ink-soft);
+  font-size: 14px;
+}
+
+.axis line {
+  stroke: rgb(255 255 255 / 0.13);
+}
+
+.star {
+  cursor: pointer;
+  outline: none;
+}
+
+.axis .region {
+  fill: var(--ink);
+  font-size: 16px;
+}
+
+.tracks line {
+  stroke: rgb(255 255 255 / 0.35);
+}
+
+.star .reach {
+  fill: transparent;
+}
+
+.tracks polyline {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  opacity: 0.28;
+}
+
+.tracks polyline[data-active="true"] {
+  opacity: 1;
+  stroke-width: 2.5;
+}
+
+.star text {
+  fill: var(--ink);
+  font-size: 15px;
+  paint-order: stroke;
+  stroke: #000;
+  stroke-width: 4px;
+}
+
+.star .repo {
+  font-weight: 700;
+}
+
+.star .stage {
+  fill: var(--ink-soft);
+  font-size: 14px;
+}
+
+.star:focus-visible circle:not(.reach) {
+  stroke: #fff;
+  stroke-width: 3;
+}
+
+/* Tall screens: the star on top, the text below. */
+
+@media (max-aspect-ratio: 1 / 1) {
+  .stage::after {
+    background: linear-gradient(to top, rgb(0 0 0 / 0.85) 20%, transparent 68%);
+  }
+
+  main {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+  }
+
+  /* In the empty place of the star. */
+  .notice {
+    order: -1;
+    margin: auto 0;
+  }
+
+  .intro {
+    padding-bottom: 28px;
+  }
+
+  .intro h1 {
+    font-size: clamp(2.9rem, 13vw, 6rem);
+  }
+
+  .intro > p {
+    margin: 16px 0 18px;
+    font-size: 1.0625rem;
+  }
+
+  /* Small, and right on the star. */
+  .owner {
+    color: var(--ink);
+    text-shadow:
+      0 0 3px #000,
+      0 0 12px #000;
+  }
+
+  .caption {
+    min-height: 6.6rem;
+    margin-top: 12px;
+  }
+
+  .name {
+    font-size: clamp(2.2rem, calc(120vw / var(--length)), 6rem);
+  }
+}
+
+@media (max-width: 900px) {
+  .masthead {
+    column-gap: 10px;
+  }
+
+  .masthead nav {
+    gap: 0;
+    margin-right: -9px;
+    font-size: 0.9375rem;
+  }
+
+  .masthead nav button {
+    padding: 0 9px;
+  }
+
+  .wordmark {
+    padding-right: 6px;
+    font-size: 1.125rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .masthead {
+    flex-wrap: wrap;
+    padding-block: 10px;
+    column-gap: 0;
+  }
+
+  .masthead .search {
+    order: 3;
+    width: 100%;
+  }
+
+  .field input {
+    padding: 0 8px 0 10px;
+  }
+
+  .field input::placeholder {
+    font-size: 0.875rem;
+  }
+
+  .field button {
+    padding: 0 14px;
+  }
+
+  .timeline {
+    gap: 12px;
+    padding-bottom: 8px;
+  }
+
+  .play {
+    width: 48px;
+    height: 48px;
+  }
+
+  .band {
+    height: 52px;
+  }
+
+  .readings div {
+    grid-template-columns: 4.6rem 6.8rem 1fr;
+  }
+
+  .panel {
+    padding-bottom: 6px;
+    font-size: 0.9375rem;
+  }
+
+  .fate {
+    margin-top: 10px;
+  }
+
+  .fate p {
+    display: none;
+  }
+
+  .date {
+    margin-top: 8px;
+  }
+}
+
+@media (min-aspect-ratio: 1 / 1) and (max-height: 760px) {
+  .name {
+    font-size: clamp(2.4rem, calc(48vw / var(--length)), 5.6rem);
+  }
+
+  .caption {
+    min-height: 6.4rem;
+    margin-top: 12px;
+  }
+
+  .fate p {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage canvas {
+    transition: none;
+  }
+}

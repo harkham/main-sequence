@@ -1,0 +1,191 @@
+import { formatCount, formatMass, formatRadius, formatTemperature, plural } from './format.ts';
+import { BIRTH, type Life, type StarState } from './life.ts';
+import { commitsFromMass, SUPERNOVA_MASS, starName } from './physics.ts';
+import type { Remnant } from './types.ts';
+
+const REMNANT_NAME: Record<Remnant, string> = {
+  'white-dwarf': 'White dwarf',
+  'neutron-star': 'Pulsar',
+  'black-hole': 'Black hole',
+};
+
+export interface Caption {
+  title: string;
+  text: string;
+}
+
+/** How long an event stays on screen, in seconds of playback. */
+const EVENT_HOLD = 2.6;
+
+export function stageName(life: Life, state: StarState): string {
+  switch (state.phase) {
+    case 'nebula':
+      return state.ignition > 0.4 ? 'Protostar' : 'Nebula';
+    case 'swelling':
+      return state.mass >= SUPERNOVA_MASS ? 'Red supergiant' : 'Red giant';
+    case 'shedding':
+      return 'Planetary nebula';
+    case 'implosion':
+      return 'Core collapse';
+    case 'supernova':
+      return 'Supernova';
+    case 'remnant':
+      return REMNANT_NAME[life.fate];
+    default:
+      return starName(state.temperature, state.radius, state.mass);
+  }
+}
+
+export function captionAt(life: Life, state: StarState): Caption {
+  const title = stageName(life, state);
+  const { phase, time } = state;
+
+  if (phase === 'nebula') {
+    return {
+      title,
+      text: 'An idea, some gas and some dust. Gravity does the rest.',
+    };
+  }
+  if (phase === 'burning' || phase === 'giant' || phase === 'swelling') {
+    const event = life.events.findLast((e) => e.at <= time && time - e.at < EVENT_HOLD);
+    if (event) return { title: event.title, text: event.text };
+  }
+
+  switch (phase) {
+    case 'burning':
+      return { title, text: burningText(state) };
+    case 'giant':
+      return {
+        title,
+        text: 'Commits have slowed to a trickle. The core starves while the outer layers swell.',
+      };
+    case 'swelling':
+      return {
+        title,
+        text: 'No more commits, no more fuel. The outer layers swell and cool.',
+      };
+    case 'shedding':
+      return {
+        title,
+        text: 'The outer layers drift away and uncover the core.',
+      };
+    case 'implosion':
+      return { title, text: 'The core gives way in less than a second.' };
+    case 'supernova':
+      return {
+        title,
+        text: `${plural(life.history.totalCommits, 'commit')} scattered across space. Other projects will be built from them.`,
+      };
+    default:
+      return { title, text: remnantText(life) };
+  }
+}
+
+function burningText(state: StarState): string {
+  if (state.time < BIRTH + 1.5) return 'Small and dim, but burning.';
+  if (state.vitality > 0.985) {
+    return 'Commits arrive at their best pace ever. It burns at full power.';
+  }
+  // Above this pace the core has all the fuel it can use: see burn().
+  if (state.vitality > 0.62) return 'Commits keep coming. The core burns hot and steady.';
+  return 'Commits arrive less often than they used to. The star starts to swell and cool.';
+}
+
+function remnantText({ fate, history }: Life): string {
+  switch (fate) {
+    case 'white-dwarf':
+      return `An ember the size of the Earth. It no longer burns, but ${plural(history.stars, 'star')} still point at it.`;
+    case 'neutron-star':
+      return 'All that code in a ball 24 km wide, sweeping the sky like a lighthouse.';
+    case 'black-hole':
+      return 'Even light cannot leave. Everything that depended on it still orbits.';
+  }
+}
+
+export interface Reading {
+  label: string;
+  value: string;
+  meaning: string;
+}
+
+/**
+ * Each measurement of the star, next to the fact about the repository behind
+ * it. Always four of them, so that the page does not jump between two acts.
+ */
+export function readings(life: Life, state: StarState): Reading[] {
+  const { history } = life;
+  if (state.phase === 'nebula') {
+    return [
+      { label: 'Mass', value: '–', meaning: 'no commit yet' },
+      { label: 'Surface', value: '–', meaning: 'no surface yet' },
+      { label: 'Radius', value: '–', meaning: 'a cloud, still falling in' },
+      { label: 'Planets', value: '–', meaning: 'nobody here yet' },
+    ];
+  }
+
+  const people = history.contributors.filter((c) => c.firstWeek <= state.week).length;
+  const planets = (meaning: string): Reading => ({
+    label: 'Planets',
+    value: String(people),
+    meaning,
+  });
+  if (state.remnant || state.phase === 'shedding') {
+    return [
+      {
+        label: 'Mass',
+        value: formatMass(state.mass),
+        meaning: `out of ${formatMass(life.tracks.mass[life.endWeek] ?? 0)}`,
+      },
+      {
+        label: 'Surface',
+        value: formatTemperature(state.temperature),
+        meaning: state.temperature > 0 ? 'cooling from now on' : 'only an event horizon',
+      },
+      {
+        label: 'Radius',
+        value: formatRadius(state.radius),
+        meaning: 'no commits left to hold it up',
+      },
+      planets(life.fate === 'white-dwarf' ? 'left in the cold' : 'pushed away by the blast'),
+    ];
+  }
+
+  return [
+    {
+      label: 'Mass',
+      value: formatMass(state.mass),
+      meaning: plural(state.commits, 'commit'),
+    },
+    {
+      label: 'Surface',
+      value: formatTemperature(state.temperature),
+      meaning: `${Math.round(state.vitality * 100)}% of its best pace`,
+    },
+    {
+      label: 'Radius',
+      value: formatRadius(state.radius),
+      meaning: state.phase === 'burning' ? 'held up by steady work' : 'swollen by lack of fuel',
+    },
+    planets(
+      history.contributorCount > history.contributors.length
+        ? `busiest of ${contributorTotal(history.contributorCount)}`
+        : 'one for each contributor',
+    ),
+  ];
+}
+
+/** GitHub lists at most 100 or 500 contributors, depending on the repository. */
+const contributorTotal = (count: number) =>
+  count === 100 || count >= 480
+    ? `${formatCount(Math.round(count / 100) * 100)}+`
+    : formatCount(count);
+
+export function forecast(life: Life): string {
+  const mass = life.tracks.mass[life.endWeek] ?? 0.1;
+  const name = REMNANT_NAME[life.fate].toLowerCase();
+  if (mass >= SUPERNOVA_MASS) {
+    return `If every commit stopped today, it would explode and leave a ${name}.`;
+  }
+  const missing = Math.ceil(commitsFromMass(SUPERNOVA_MASS) - life.history.totalCommits);
+  return `If every commit stopped today, it would fade into a ${name}. It needs ${plural(missing, 'more commit', 'more commits')} to earn a supernova.`;
+}

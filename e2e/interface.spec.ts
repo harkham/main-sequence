@@ -1,0 +1,174 @@
+import { readFile } from 'node:fs/promises';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import manifest from '../package.json' with { type: 'json' };
+import { mockGitHub } from './github.ts';
+
+const field = (page: Page) => page.getByRole('textbox', { name: 'GitHub repository' });
+const slider = (page: Page) => page.getByRole('slider');
+const name = (page: Page) => page.getByRole('heading', { level: 1 });
+
+test.beforeEach(({ page }) => mockGitHub(page));
+
+test.describe('finding a star', () => {
+  test('observes any repository, from its name or its address', async ({ page }) => {
+    await page.goto('./');
+    await expect(name(page)).toHaveText('Every repository is a star');
+    await field(page).fill('https://github.com/someone/something');
+    await field(page).press('Enter');
+    await expect(name(page)).toHaveText('something');
+    await expect(page).toHaveURL(/\?repo=someone\/something$/);
+    await expect(page).toHaveTitle('someone/something – Main Sequence');
+  });
+
+  test('explains what is wrong, and keeps what was typed', async ({ page }) => {
+    await page.goto('./');
+    const attempts = {
+      nonsense: 'Write a repository as owner/name',
+      'someone/nowhere': 'no public repository named someone/nowhere',
+      'someone/limited': 'Try again in 10 min',
+    };
+    for (const [input, message] of Object.entries(attempts)) {
+      await field(page).fill(input);
+      await page.getByRole('button', { name: 'Observe' }).click();
+      await expect(page.getByRole('status')).toContainText(message);
+      await expect(field(page)).toHaveValue(input);
+      await expect(field(page)).toBeFocused();
+    }
+  });
+
+  test('opens a famous star without the GitHub API', async ({ page }) => {
+    const calls: string[] = [];
+    page.on('request', (r) => r.url().includes('api.github.com') && calls.push(r.url()));
+    await page.goto('./');
+    await page.getByRole('navigation').getByRole('button', { name: 'atom' }).click();
+    await expect(name(page)).toHaveText('atom');
+    expect(calls).toEqual([]);
+  });
+
+  test('works from a link, and with the back button', async ({ page }) => {
+    await page.goto('./?repo=atom/atom');
+    await expect(name(page)).toHaveText('atom');
+    await page.getByRole('button', { name: 'Main Sequence, home' }).click();
+    await expect(name(page)).toHaveText('Every repository is a star');
+    await page.goBack();
+    await expect(name(page)).toHaveText('atom');
+  });
+});
+
+test.describe('the timeline', () => {
+  test('plays by itself, and stops with the space bar', async ({ page }) => {
+    await page.goto('./?repo=atom/atom');
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect
+      .poll(async () => Number(await slider(page).getAttribute('aria-valuenow')))
+      .toBeGreaterThan(0);
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  });
+
+  test('can be explored with the keyboard, up to the end', async ({ page }) => {
+    await page.goto('./?repo=atom/atom');
+    await slider(page).focus();
+    await page.keyboard.press('End');
+    await expect(slider(page)).toHaveAttribute('aria-valuetext', /Pulsar$/);
+    await expect(page.getByRole('heading', { name: 'Pulsar' })).toBeVisible();
+    await page.keyboard.press('Home');
+    await expect(slider(page)).toHaveAttribute('aria-valuetext', /Nebula$/);
+  });
+
+  test('jumps to an event', async ({ page }) => {
+    await page.goto('./?repo=request/request');
+    await page.getByRole('button', { name: 'Go to: Nova' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Nova' })).toBeVisible();
+    await expect(page.getByText(/lines deleted in one week/)).toBeVisible();
+  });
+});
+
+test('imagines the end of a living repository, then undoes it', async ({ page }) => {
+  await page.goto('./?repo=sveltejs/svelte');
+  await page.getByRole('button', { name: 'Stop all commits' }).click();
+  await expect(page).toHaveURL(/&stop$/);
+  await expect(page.getByText('Imagine that every commit stops today.')).toBeVisible();
+  await page.getByRole('button', { name: 'Bring the commits back' }).click();
+  await expect(page).not.toHaveURL(/stop/);
+  await expect(page.getByRole('button', { name: 'Stop all commits' })).toBeVisible();
+});
+
+test('compares stars in the atlas', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Atlas' }).click();
+  const atlas = page.getByRole('dialog', { name: 'Atlas' });
+  await expect(atlas).toBeVisible();
+  await atlas.getByRole('button', { name: 'moment Orange giant' }).press('Enter');
+  await expect(atlas).toBeHidden();
+  await expect(name(page)).toHaveText('moment');
+});
+
+test('says which version and which commit it was built from', async ({ page }) => {
+  await page.goto('./');
+  const version = manifest.version.replaceAll('.', '\\.');
+  await expect(page.getByRole('contentinfo')).toHaveText(
+    new RegExp(`Version ${version} \\([0-9a-f]{7}\\)$`),
+  );
+});
+
+test('saves a card for a README', async ({ page }) => {
+  await page.goto('./?repo=atom/atom');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save card' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('atom__atom.svg');
+  expect(await readFile(await file.path(), 'utf8')).toContain('atom/atom is a pulsar');
+});
+
+test.describe('for everyone', () => {
+  test('says so when WebGL is missing, and still works', async ({ page }) => {
+    await page.goto('./?repo=atom/atom');
+    await expect(page.getByRole('alert')).toContainText('WebGL 2 is turned off');
+  });
+
+  test('shows the end without playing when motion is unwelcome', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./?repo=atom/atom');
+    await expect(page.getByRole('heading', { name: 'Pulsar' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
+  });
+
+  for (const path of ['./', './?repo=atom/atom']) {
+    test(`has no accessibility violation on ${path}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(path);
+      await expect(name(page)).toBeVisible();
+      await page.getByRole('button', { name: 'Atlas' }).waitFor();
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      await page.getByRole('button', { name: 'Atlas' }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      expect((await new AxeBuilder({ page }).include('dialog').analyze()).violations).toEqual([]);
+    });
+  }
+
+  for (const size of [
+    { width: 320, height: 568 },
+    { width: 360, height: 740 },
+    { width: 740, height: 360 },
+    { width: 1024, height: 768 },
+  ]) {
+    test(`fits a ${size.width} by ${size.height} screen`, async ({ page }) => {
+      await page.setViewportSize(size);
+      for (const path of ['./', './?repo=angular/angular.js']) {
+        await page.goto(path);
+        await expect(name(page)).toBeVisible();
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, path).toBe(0);
+        const parts = page.locator('h1, .masthead > *, .band, .play');
+        for (const part of await parts.all()) {
+          const box = await part.boundingBox();
+          expect((box?.x ?? 0) + (box?.width ?? 0), path).toBeLessThanOrEqual(size.width);
+        }
+      }
+    });
+  }
+});
