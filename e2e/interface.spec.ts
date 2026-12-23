@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
@@ -142,9 +143,9 @@ test('compares stars in the atlas', async ({ page }) => {
 
 test('says which version and which commit it was built from', async ({ page }) => {
   await page.goto('./');
-  const version = manifest.version.replaceAll('.', '\\.');
-  await expect(page.getByRole('contentinfo')).toHaveText(
-    new RegExp(`Version ${version} \\([0-9a-f]{7}\\)$`),
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).slice(0, 7);
+  await expect(page.getByRole('contentinfo')).toContainText(
+    `Version ${manifest.version} (${commit})`,
   );
 });
 

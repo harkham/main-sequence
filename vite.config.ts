@@ -14,7 +14,8 @@ const git = (command: string) => {
     return '';
   }
 };
-const commit = (process.env.GITHUB_SHA ?? git('rev-parse HEAD')).slice(0, 7);
+// The release workflow can check out a newer tag than the push that triggered it.
+const commit = (git('rev-parse HEAD') || process.env.GITHUB_SHA || '').slice(0, 7);
 const repository = process.env.GITHUB_REPOSITORY ?? parseRepo(git('remote get-url origin'));
 
 /** Link previews need absolute addresses, which only the deployment knows. */
