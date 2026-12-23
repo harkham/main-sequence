@@ -3,6 +3,7 @@ import { renderCard } from '../core/card.ts';
 import { dateOfWeek, formatMonth } from '../core/format.ts';
 import { BIRTH, BURN } from '../core/life.ts';
 import { captionAt, forecast, readings } from '../core/narrative.ts';
+import { paceAt } from '../core/pace.ts';
 import { slugOf } from '../github/atlas.ts';
 import { demoStar } from '../github/demo.ts';
 import { displayRadius } from '../render/direction.ts';
@@ -12,6 +13,7 @@ import { useStore } from './store.ts';
 export function Panel() {
   const life = useStore((s) => s.life);
   const star = useStore((s) => s.star);
+  const playing = useStore((s) => s.playing);
   const observe = useStore((s) => s.observe);
   const stopCommits = useStore((s) => s.stopCommits);
   const resumeCommits = useStore((s) => s.resumeCommits);
@@ -29,6 +31,7 @@ export function Panel() {
   const { history } = life;
   const [owner = '', repo = ''] = history.repo.split('/');
   const caption = captionAt(life, star);
+  const fast = playing && paceAt(life, star.time) > 2.5;
   const epilogue = star.time > BIRTH + BURN + 0.01;
   const date = formatMonth(dateOfWeek(history.startWeek, star.week));
 
@@ -75,6 +78,7 @@ export function Panel() {
               ? 'A future that has not happened'
               : `After ${date}`
             : date}
+        {fast && <span className="fast"> ▸▸ fast-forward</span>}
       </p>
       {!life.dead && (
         <div className="fate">

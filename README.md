@@ -59,7 +59,7 @@ As in the real sky, the ending depends on the mass:
 | 6,400 to 40,000 | A pulsar, after a supernova          | Atom, AngularJS                        |
 | Over 40,000     | A black hole                         | Linux, if you press _Stop all commits_ |
 
-The bar under the star is the whole life of the project, drawn as a spectrum: one line for each week of commits. The _Atlas_ places every star on a Hertzsprung-Russell diagram, the chart astronomers use to compare real ones.
+The bar under the star is the whole life of the project, drawn as a spectrum: one line for each week of commits. Playback speeds up when nothing new happens, and slows down before the next event. The _Atlas_ places every star on a Hertzsprung-Russell diagram, the chart astronomers use to compare real ones.
 
 _Save card_ exports a portrait for your own README, and so does `pnpm card owner/name > star.svg`:
 

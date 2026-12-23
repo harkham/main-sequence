@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { BIRTH, BURN, buildLife, type Life, type StarState, stateAt } from '../core/life.ts';
+import { paceAt } from '../core/pace.ts';
 import type { AtlasEntry } from '../github/atlas.ts';
 import { parseRepo } from '../github/client.ts';
 import { demoStar } from '../github/demo.ts';
@@ -245,7 +246,7 @@ export const useStore = create<Store>()((set, get) => {
       if (!life || !playing) return;
       // Behind the introduction, time stands still: only the plasma moves.
       if (intro) return;
-      const next = Math.min(life.duration, time + delta);
+      const next = Math.min(life.duration, time + delta * paceAt(life, time));
       const ended = next >= life.duration;
       sinceText += delta;
       if (sinceText > 0.1 || ended) {

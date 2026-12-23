@@ -415,6 +415,11 @@ main {
   margin-top: 18px;
 }
 
+.fast {
+  margin-left: 10px;
+  color: var(--starlight);
+}
+
 .fate {
   max-width: 44ch;
   margin-top: 18px;
