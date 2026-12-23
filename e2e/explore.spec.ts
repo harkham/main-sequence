@@ -281,6 +281,7 @@ test('automatically detects @handles, fetches every page and can replay or switc
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./?repo=atom/atom');
+  await expect(heading(page)).toHaveText('atom');
   await field(page).fill('@demo');
   await field(page).press('Enter');
   await expect(page).toHaveURL(/\?profile=demo$/);
