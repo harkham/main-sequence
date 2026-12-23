@@ -31,6 +31,7 @@ import {
   gasAt,
   HOLE_RADIUS,
   type Rgb,
+  starCentre,
 } from './direction.ts';
 import { Gas } from './gas.ts';
 import { languageColor } from './languages.ts';
@@ -197,17 +198,16 @@ export class Engine {
   resize(width: number, height: number) {
     this.#width = Math.max(1, width);
     this.#height = Math.max(1, height);
+    this.#planets.viewport.set(this.#width, this.#height);
     const { aspect } = this.#camera;
     this.#camera.aspect = this.#width / this.#height;
-    // Text sits on the left of wide screens, and at the bottom of tall ones.
     const wide = this.#camera.aspect > 1;
-    const shiftX = wide ? -0.17 * this.#width : 0;
-    const shiftY = wide ? 0.035 * this.#height : 0.2 * this.#height;
+    const centre = starCentre(this.#width, this.#height);
     this.#camera.setViewOffset(
       this.#width,
       this.#height,
-      shiftX,
-      shiftY,
+      this.#width / 2 - centre.x,
+      this.#height / 2 - centre.y,
       this.#width,
       this.#height,
     );
@@ -216,16 +216,15 @@ export class Engine {
     this.#applyRatio();
   }
 
-  render(state: StarState, delta: number) {
+  render(state: StarState, delta: number, approach = 1) {
     const life = this.#life;
     if (!life) return;
-    if (this.#quality.observe(delta)) this.#applyRatio();
     this.#clock += delta * (this.#reducedMotion ? 0.12 : 1);
     const clock = this.#clock;
     const radius = displayRadius(state);
     const flash = this.#reducedMotion ? 0 : flashAt(state);
 
-    this.#moveCamera(state, delta, flash);
+    this.#moveCamera(state, delta, flash, approach);
     this.#star.update(state, radius, flareAt(life, state), clock, this.#camera);
     this.#planets.update(state, clock, this.hovered, this.#camera.position);
     this.#blast.update(blastAt(life, state));
@@ -243,6 +242,7 @@ export class Engine {
     this.#solid = state.ignition > 0.35 ? body : 0;
     this.#veil = state.remnant === 'black-hole' ? HOLE_RADIUS * VEIL : this.#solid;
     this.#gas.update(gasAt(state, this.#tint), this.#solid, this.#seed, clock);
+    if (this.#quality.observe(delta, this.#gas.layer.visible)) this.#applyRatio();
     this.#bloom.intensity = BLOOM + flash * 6;
 
     this.#gas.render(this.#renderer, this.#camera);
@@ -275,13 +275,14 @@ export class Engine {
     for (const item of this.#disposables) item.dispose();
   }
 
-  #moveCamera(state: StarState, delta: number, flash: number) {
+  #moveCamera(state: StarState, delta: number, flash: number, approach: number) {
     const target = cameraDistance(state) * (this.#camera.aspect < 1 ? 1.35 : 1);
+    if (approach < 1) this.#distance = target;
     const ease = 1 - Math.exp(-delta * (state.phase === 'supernova' ? 3 : 1.6));
     this.#distance =
       this.#distance === 0 ? target : this.#distance + (target - this.#distance) * ease;
     this.#controls.update(delta);
-    this.#camera.position.setLength(this.#distance * this.#zoom);
+    this.#camera.position.setLength(this.#distance * this.#zoom * (1 + 3 * (1 - approach) ** 2));
     if (flash > 0.01) {
       this.#camera.rotateX(Math.sin(this.#clock * 47) * flash * 0.008);
       this.#camera.rotateY(Math.cos(this.#clock * 39) * flash * 0.008);

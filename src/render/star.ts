@@ -36,7 +36,7 @@ varying vec3 vNormalObject;
 varying vec3 vNormalView;
 varying vec3 vToEye;
 void main() {
-  vec3 p = vNormalObject * uScale + uSeed;
+  vec3 p = normalize(vNormalObject) * uScale + uSeed;
   float t = uTime * 0.05;
 
   // Plasma is dragged by slow currents before it boils in convection cells.
@@ -54,6 +54,14 @@ void main() {
   float web = pow(ridge(fbm(q * 0.9 - t)), 5.0);
   heat += 0.16 * web;
 
+  // Small convective cells ride the larger currents. Fade them before a pixel
+  // spans a cell, especially at the limb and when the camera pulls back.
+  vec3 grain = (p + current * 0.98) * (8.0 + 26.0 / uScale) + vec3(fine, large, web * 0.3);
+  float resolved = 1.0 - smoothstep(0.48, 1.35, max(length(dFdx(grain)), length(dFdy(grain))));
+  float granules = cells(grain + vec3(0.0, t * 1.8, 0.0));
+  float hotEdges = ridge(gradientNoise(grain * 1.6 - t));
+  heat += resolved * (0.25 * (granules - 0.47) + 0.10 * (hotEdges - 0.72));
+
   float spot = smoothstep(0.60, 0.70, fbm(vNormalObject * 2.3 + uSeed + t * 0.25));
   heat -= spot * uSpots;
 
@@ -69,7 +77,9 @@ void main() {
   color = mix(uCool, color, smoothstep(-0.1, 0.6, mu));
   // Detail smears out at grazing angles, where we look through more plasma.
   power = mix(1.0, power, smoothstep(0.0, 0.45, mu));
-  gl_FragColor = vec4(color * power * limb * uGain, 1.0);
+  // A thin hot layer keeps the silhouette luminous even over a bright corona.
+  float rim = 1.0 - smoothstep(0.0, 0.23, mu);
+  gl_FragColor = vec4((color * power * limb + uHot * rim * 0.36) * uGain, 1.0);
 }`;
 
 const coronaVertex = /* glsl */ `
@@ -94,7 +104,8 @@ void main() {
   // Sampling along the direction makes streamers radial without any seam.
   float broad = fbm(vec3(direction * 1.5, height * 0.35 - t * 0.5 + uSeed));
   float narrow = fbm(vec3(direction * 5.0, height * 0.6 - t + uSeed));
-  float streamers = pow(smoothstep(0.28, 0.78, broad), 1.5) * (0.5 + 1.1 * narrow);
+  float strands = gradientNoise(vec3(direction * 52.0 + broad * 1.4, height * 3.0 - t + uSeed));
+  float streamers = pow(smoothstep(0.28, 0.78, broad), 1.5) * (0.30 + 1.1 * narrow + 0.40 * strands);
 
   float haze = 0.62 * exp(-height * mix(5.0, 3.0, uSwollen)) + 0.035 / (0.35 + height * height * 1.6);
   float reach = mix(2.6, 1.25, uActivity) / (1.0 + uFlare);
@@ -104,6 +115,9 @@ void main() {
   float arc = pow(ridge(fbm(vec3(vPosition * 2.6, uSeed + t * 0.35))), 14.0);
   float gate = smoothstep(0.52, 0.72, gradientNoise(vec3(direction * 1.9, uSeed + t * 0.2)));
   float prominence = arc * gate * exp(-height * 9.0) * (0.6 + 3.0 * uActivity + 4.0 * uFlare);
+  // Fine jets hugging the surface, shorter and brighter than the streamers.
+  float jets = smoothstep(0.36, 0.74, strands) * exp(-height * 24.0);
+  prominence += jets * (0.18 + 0.96 * gate + 0.35 * uActivity);
 
   vec3 color = mix(uWarm, uHot, 0.35) * (haze + rays) + uWarm * prominence * 2.2;
   float edge = 1.0 - smoothstep(2.6, ${CORONA_EXTENT}.0, r);
@@ -207,7 +221,10 @@ export class StarBody {
     surface.uHot?.value.setRGB(...blackbody(temperature * lerp(1.3, 1.1, sunny), 1.6));
 
     const corona = this.#corona.uniforms;
-    this.#halo.scale.setScalar(radius);
+    // A flat halo through the centre would be smaller than the apparent
+    // disc of a sphere, especially when zoomed in. Match its tangent cone.
+    const ratio = radius / camera.position.length();
+    this.#halo.scale.setScalar(radius / Math.sqrt(Math.max(0.01, 1 - ratio * ratio)));
     this.#halo.quaternion.copy(camera.quaternion);
     set(corona, 'uTime', clock);
     set(corona, 'uActivity', clamp(0.25 * vitality + 0.75 * state.activity));

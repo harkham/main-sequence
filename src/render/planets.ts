@@ -1,13 +1,12 @@
 import {
-  BufferAttribute,
-  BufferGeometry,
   Color,
   type Data3DTexture,
   Group,
-  Line,
   Mesh,
+  PlaneGeometry,
   ShaderMaterial,
   SphereGeometry,
+  Vector2,
   Vector3,
 } from 'three';
 import { type Life, type StarState, timeOfWeek } from '../core/life.ts';
@@ -46,35 +45,50 @@ void main() {
   vec3 toEye = normalize(cameraPosition - vWorld);
   // The star has a size, so the edge of the night is soft.
   float day = smoothstep(-0.18, 0.85, dot(normal, toStar));
-  float rim = pow(1.0 - max(dot(normal, toEye), 0.0), 3.0);
+  float rim = pow(1.0 - clamp(dot(normal, toEye), 0.0, 1.0), 3.0);
   vec3 color = ground * uLight * day * uPower;
   color += mix(uAccent, uLight, 0.5) * rim * (0.05 + day * uPower) * 0.7;
-  color += ground * (0.045 + 0.5 * uHover) + rim * uHover;
+  // A slender crescent of scattered light on the side facing the star.
+  float air = smoothstep(-0.4, 0.45, dot(normal, toStar));
+  color += mix(uLight, vec3(0.5, 0.78, 1.0), 0.42) * rim * air * uPower;
+  color += ground * (0.035 + 0.5 * uHover) + rim * uHover;
   gl_FragColor = vec4(color, 1.0);
 }`;
 
 const orbitVertex = /* glsl */ `
-attribute float along;
-varying float vAlong;
+uniform vec2 uViewport;
+varying float vAlong, vAcross;
 void main() {
-  vAlong = along;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // Bend a ribbon into a circle. Extrude it perpendicular to the projected
+  // tangent so its thickness stays constant, even at a grazing angle.
+  vAlong = uv.x;
+  vAcross = uv.y * 2.0 - 1.0;
+  float angle = uv.x * 6.28318530718;
+  vec2 p = vec2(cos(angle), sin(angle));
+  mat4 mvp = projectionMatrix * modelViewMatrix;
+  vec4 point = mvp * vec4(p.x, 0.0, p.y, 1.0);
+  vec4 tangent = mvp * vec4(-p.y, 0.0, p.x, 0.0);
+  vec2 delta = (tangent.xy * point.w - point.xy * tangent.w) * uViewport;
+  vec2 normal = vec2(-delta.y, delta.x) / max(length(delta), 1e-6);
+  point.xy += normal * vAcross * 3.0 * point.w / uViewport;
+  gl_Position = point;
 }`;
 const orbitFragment = /* glsl */ `
 uniform vec3 uColor;
 uniform float uHead, uGain;
-varying float vAlong;
+varying float vAlong, vAcross;
 void main() {
   // Brightest just behind the planet, like the trail of a long exposure.
   float behind = fract(uHead - vAlong);
-  gl_FragColor = vec4(uColor, uGain * (0.10 + 0.75 * pow(1.0 - behind, 5.0)));
+  float coverage = exp(-6.0 * vAcross * vAcross);
+  gl_FragColor = vec4(uColor, coverage * uGain * (0.10 + 0.75 * pow(1.0 - behind, 5.0)));
 }`;
 
 interface Planet {
   contributor: Contributor;
   orbit: Group;
   body: Mesh<SphereGeometry, ShaderMaterial>;
-  path: Line<BufferGeometry, ShaderMaterial>;
+  path: Mesh<PlaneGeometry, ShaderMaterial>;
   radius: number;
   distance: number;
   phase: number;
@@ -95,22 +109,13 @@ export class PlanetSystem {
   readonly group = new Group();
   readonly #noise: Data3DTexture;
   readonly #sphere = new SphereGeometry(1, 48, 32);
-  readonly #circle: BufferGeometry;
+  readonly #ribbon = new PlaneGeometry(1, 1, SEGMENTS, 1);
+  readonly viewport = new Vector2(1, 1);
   readonly #spot = new Vector3();
   #planets: Planet[] = [];
 
   constructor(noise: Data3DTexture) {
     this.#noise = noise;
-    const position = new Float32Array((SEGMENTS + 1) * 3);
-    const along = new Float32Array(SEGMENTS + 1);
-    for (let i = 0; i <= SEGMENTS; i++) {
-      const angle = (i / SEGMENTS) * Math.PI * 2;
-      position.set([Math.cos(angle), 0, Math.sin(angle)], i * 3);
-      along[i] = i / SEGMENTS;
-    }
-    this.#circle = new BufferGeometry();
-    this.#circle.setAttribute('position', new BufferAttribute(position, 3));
-    this.#circle.setAttribute('along', new BufferAttribute(along, 1));
   }
 
   load(life: Life) {
@@ -140,13 +145,14 @@ export class PlanetSystem {
           },
         }),
       );
-      const path = new Line(
-        this.#circle,
+      const path = new Mesh(
+        this.#ribbon,
         new ShaderMaterial({
           vertexShader: orbitVertex,
           fragmentShader: orbitFragment,
           uniforms: {
             uColor: { value: new Color() },
+            uViewport: { value: this.viewport },
             uHead: { value: 0 },
             uGain: { value: 0 },
           },
@@ -236,6 +242,6 @@ export class PlanetSystem {
   dispose() {
     this.#clear();
     this.#sphere.dispose();
-    this.#circle.dispose();
+    this.#ribbon.dispose();
   }
 }

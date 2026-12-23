@@ -46,3 +46,14 @@ describe('the resolution', () => {
     for (let i = 0; i < 500; i++) expect(quality.observe(i % 3 ? 1 / 60 : 5)).toBe(false);
   });
 });
+
+it('recovers detail when the cloud clears, and remembers the cost of the gas', () => {
+  const quality = new Quality();
+  for (let i = 0; i < 200; i++) quality.observe(0.055 * quality.value ** 2, true);
+  const reduced = quality.value;
+  expect(reduced).toBeLessThan(1);
+  expect(quality.observe(0.016, false)).toBe(true);
+  expect(quality.value).toBe(1);
+  expect(quality.observe(0.016, true)).toBe(true);
+  expect(quality.value).toBe(reduced);
+});

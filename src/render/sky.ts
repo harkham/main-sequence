@@ -43,7 +43,7 @@ vec3 stars(vec3 d, float scale, float share, float gain) {
   float distance = length(fract(p) - offset);
   float size = mix(0.05, 0.13, hash(id + 5.5));
   vec3 tint = mix(vec3(1.0, 0.72, 0.5), vec3(0.62, 0.76, 1.0), hash(id + 13.0));
-  return tint * smoothstep(size, 0.0, distance) * gain * (0.3 + seed / share);
+  return tint * (1.0 - smoothstep(0.0, size, distance)) * gain * (0.3 + seed / share);
 }
 void main() {
   vec3 d = normalize(vDirection);
@@ -51,8 +51,9 @@ void main() {
   vec3 pole = normalize(vec3(0.42, 0.78, -0.46));
   float latitude = dot(d, pole);
   float n = fbm(d * 3.2 + 2.0);
-  float band = exp(-pow((latitude + (n - 0.5) * 0.35) * 3.6, 2.0));
-  float dust = smoothstep(0.42, 0.66, fbm(d * 5.5 + 9.0)) * exp(-pow(latitude * 7.0, 2.0));
+  float across = (latitude + (n - 0.5) * 0.35) * 3.6;
+  float band = exp(-across * across);
+  float dust = smoothstep(0.42, 0.66, fbm(d * 5.5 + 9.0)) * exp(-49.0 * latitude * latitude);
   vec3 glow = mix(vec3(0.035, 0.045, 0.085), vec3(0.12, 0.085, 0.075), smoothstep(0.35, 0.7, n));
   vec3 color = glow * band * (1.0 - 0.8 * dust) * (0.35 + 1.1 * fbm(d * 11.0));
   color += stars(d, 90.0, 0.10 + 0.25 * band, 0.34) * (1.0 - 0.7 * dust);
@@ -106,7 +107,7 @@ export class BrightStars {
   readonly points: Points;
   readonly #material: ShaderMaterial;
 
-  constructor(count = 900) {
+  constructor(count = 3450) {
     const next = random(42);
     const position = new Float32Array(count * 3);
     const tint = new Float32Array(count * 3);
@@ -123,7 +124,7 @@ export class BrightStars {
         color.map((c) => c * (0.25 + 1.6 * brightness)),
         i * 3,
       );
-      size[i] = 1.8 + 3.4 * brightness;
+      size[i] = 1.6 + 3.5 * brightness;
     }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(position, 3));

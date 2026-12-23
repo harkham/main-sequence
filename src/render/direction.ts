@@ -39,6 +39,13 @@ export function displayRadius(state: StarState): number {
   return lerp(size, 0.16, state.implosion) * (0.35 + 0.65 * state.ignition);
 }
 
+/** Aim clear of the text on the left of wide screens and below a tall sky. */
+export function starCentre(width: number, height: number) {
+  return width > height
+    ? { x: 0.67 * width, y: 0.465 * height }
+    : { x: 0.5 * width, y: 0.3 * height };
+}
+
 /** Distance of the camera, in scene units. */
 export function cameraDistance(state: StarState): number {
   const after = Math.max(0, state.ejecta);
