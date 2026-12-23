@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/harkham/main-sequence/compare/v0.4.0...v0.5.0) (2026-12-23)
+
+
+### Features
+
+* explain how the stars work on the site ([d4bdfbd](https://github.com/harkham/main-sequence/commit/d4bdfbde8f3b5cd78de72316cc740d5f6554461f))
+
+
+### Bug fixes
+
+* suggest every famous repository on the home page ([0d85014](https://github.com/harkham/main-sequence/commit/0d85014a9ded7a9d10318128c32116be89e8b13c))
+
 ## [0.4.0](https://github.com/harkham/main-sequence/compare/v0.3.0...v0.4.0) (2026-12-23)
 
 
