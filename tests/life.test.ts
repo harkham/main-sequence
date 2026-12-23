@@ -4,6 +4,7 @@ import {
   BIRTH,
   BURN,
   buildLife,
+  CLEAR,
   EPILOGUE,
   FLASH_AT,
   type Life,
@@ -13,7 +14,7 @@ import {
 } from '../src/core/life.ts';
 import { captionAt, forecast, readings } from '../src/core/narrative.ts';
 import { WEEK } from '../src/core/types.ts';
-import { displayRadius } from '../src/render/direction.ts';
+import { displayRadius, holeRadius } from '../src/render/direction.ts';
 import { history, recorded, weeks } from './histories.ts';
 
 /** Every quarter of a second of a life. */
@@ -149,7 +150,9 @@ describe('a repository that is alive', () => {
 
   it('knows how far it is from a supernova', () => {
     expect(forecast(buildLife(history(weeks(100, 10))))).toContain('5,400 more commits');
-    expect(forecast(buildLife(history(weeks(100, 100))))).toContain('explode and leave a pulsar');
+    expect(forecast(buildLife(history(weeks(100, 100))))).toContain(
+      'explode and leave a pulsar. It needs 30,000 more commits to become a black hole',
+    );
   });
 });
 
@@ -167,11 +170,70 @@ describe('a repository that is dead', () => {
   it.each([
     [10, 'white-dwarf', 'shedding'],
     [100, 'neutron-star', 'supernova'],
-    [500, 'black-hole', 'supernova'],
   ] as const)('with %i commits a week, becomes a %s', (pace, remnant, phase) => {
     const life = buildLife(history(weeks(100, pace), { archived: true }));
     expect(stateAt(life, BIRTH + BURN + FLASH_AT + 0.5).phase).toBe(phase);
     expect(stateAt(life, life.duration)).toMatchObject({ phase: 'remnant', remnant });
+  });
+});
+
+describe('a repository too heavy for a star', () => {
+  const heavy = history(weeks(200, 500));
+  const life = buildLife(heavy);
+  const { at, week } = life.collapse ?? { at: 0, week: 0 };
+
+  it('explodes when it passes 40,000 commits, while people still work on it', () => {
+    expect(week).toBe(79);
+    expect(at).toBeCloseTo(timeOfWeek(life, 79));
+    expect(life).toMatchObject({ dead: false, duration: BIRTH + BURN });
+    expect(stateAt(life, at - 5).phase).toBe('burning');
+    expect(stateAt(life, at - 2).phase).toBe('swelling');
+    expect(stateAt(life, at + 1).phase).toBe('supernova');
+    expect(stateAt(life, life.duration)).toMatchObject({
+      phase: 'feeding',
+      remnant: 'black-hole',
+      commits: 100_000,
+    });
+    expect(life.events.find((e) => e.kind === 'supernova')?.at).toBe(at);
+    expect(forecast(life)).toContain('A black hole since July 2016');
+  });
+
+  it('never stops growing while commits arrive', () => {
+    let previous = stateAt(life, at + 0.1);
+    for (let time = at + 0.5; time <= life.duration; time += 0.5) {
+      const state = stateAt(life, time);
+      expect(state.mass).toBeGreaterThan(previous.mass);
+      expect(state.radius).toBeGreaterThan(previous.radius);
+      expect(holeRadius(state)).toBeGreaterThan(holeRadius(previous));
+      previous = state;
+    }
+  });
+
+  it('shows the whole blast, even when it happened last week', () => {
+    for (const count of [80, 81, 90]) {
+      const recent = buildLife(history(weeks(count, 500)));
+      expect(recent.collapse).not.toBeNull();
+      const end = stateAt(recent, recent.duration);
+      expect(end).toMatchObject({ phase: 'feeding', remnant: 'black-hole' });
+      expect(end.ejecta).toBeGreaterThanOrEqual(CLEAR - 0.001);
+    }
+  });
+
+  it('goes dark when commits stop, without a second explosion', () => {
+    for (const ended of [
+      buildLife(heavy, { stopNow: true }),
+      buildLife({ ...heavy, archived: true }),
+    ]) {
+      const fed = stateAt(ended, BIRTH + BURN);
+      const starved = stateAt(ended, ended.duration);
+      expect(fed.accretion).toBeGreaterThan(0.5);
+      expect(starved).toMatchObject({ phase: 'remnant', remnant: 'black-hole' });
+      expect(starved.accretion).toBeLessThan(0.05);
+      expect(starved.mass).toBe(fed.mass);
+      for (const time of moments(ended).filter((t) => t > BIRTH + BURN)) {
+        expect(stateAt(ended, time).phase).toBe('remnant');
+      }
+    }
   });
 });
 

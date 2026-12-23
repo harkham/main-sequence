@@ -7,7 +7,10 @@ export const SUN_RADIUS_KM = 695_700;
 
 /** Below 8 solar masses a star dies quietly; above, its core collapses. */
 export const SUPERNOVA_MASS = 8;
-/** Above roughly 20 solar masses nothing stops the collapse. */
+/**
+ * Above roughly 20 solar masses nothing stops the collapse. Such a star does not
+ * wait for its fuel to run out: it explodes as soon as it is this heavy.
+ */
 export const BLACK_HOLE_MASS = 20;
 
 export const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
@@ -63,7 +66,8 @@ export function remnantBody(kind: Remnant, mass: number) {
         temperature: 600_000,
       };
     case 'black-hole': {
-      const core = 0.35 * mass;
+      // The outer layers are lost in the blast. All that comes later falls in.
+      const core = 0.35 * BLACK_HOLE_MASS + Math.max(0, mass - BLACK_HOLE_MASS);
       // Schwarzschild radius: 2.95 km per solar mass.
       return {
         mass: core,

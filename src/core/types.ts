@@ -48,10 +48,18 @@ export interface History {
 export type Remnant = 'white-dwarf' | 'neutron-star' | 'black-hole';
 
 export type Phase =
-  'nebula' | 'burning' | 'giant' | 'swelling' | 'shedding' | 'implosion' | 'supernova' | 'remnant';
+  | 'nebula'
+  | 'burning'
+  | 'giant'
+  | 'swelling'
+  | 'shedding'
+  | 'implosion'
+  | 'supernova'
+  | 'feeding'
+  | 'remnant';
 
 export type EventKind =
-  'ignition' | 'release' | 'nova' | 'flare' | 'crowd' | 'silence' | 'collapse';
+  'ignition' | 'supernova' | 'release' | 'nova' | 'flare' | 'crowd' | 'silence' | 'collapse';
 
 export interface LifeEvent {
   kind: EventKind;

@@ -46,11 +46,17 @@ describe('card', () => {
   });
 
   it('does not bury a project that still gets commits', () => {
-    const living = history(weeks(100, 500));
-    expect(renderCard(buildLife(living))).not.toMatch(/black hole/i);
+    const living = history(weeks(100, 100));
+    expect(renderCard(buildLife(living))).not.toMatch(/pulsar/i);
     const svg = renderCard(buildLife(living, { stopNow: true }));
-    expect(svg).toContain('would become a black hole if every commit stopped"');
-    expect(svg).toContain('>Black hole, if every commit stopped<');
+    expect(svg).toContain('would become a pulsar if every commit stopped"');
+    expect(svg).toContain('>Pulsar, if every commit stopped<');
+  });
+
+  it('tells a black hole that feeds from one that nobody feeds', () => {
+    const living = history(weeks(100, 500));
+    expect(renderCard(buildLife(living))).toContain('>Black hole, still growing<');
+    expect(renderCard(buildLife({ ...living, archived: true }))).toContain('>Dormant black hole<');
   });
 
   it('cannot be used to inject markup', () => {

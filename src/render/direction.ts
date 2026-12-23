@@ -21,8 +21,13 @@ const OXYGEN: Rgb = [0.04, 0.44, 0.48];
 const HYDROGEN: Rgb = [0.82, 0.08, 0.075];
 const SULPHUR: Rgb = [1, 0.34, 0.06];
 
-/** On-screen Schwarzschild radius of a black hole. */
-export const HOLE_RADIUS = 0.36;
+/**
+ * On-screen Schwarzschild radius. The real one is proportional to the mass. The
+ * cube root keeps a newborn hole and Linux in the same frame, and still lets both
+ * of them grow for as long as commits arrive.
+ */
+export const holeRadius = ({ mass }: Pick<StarState, 'mass'>) =>
+  clamp(0.2 * Math.cbrt(mass / 7), 0.2, 0.8);
 
 /**
  * Real radii span eight orders of magnitude. On screen they are compressed, so
@@ -51,7 +56,10 @@ export function cameraDistance(state: StarState): number {
   const after = Math.max(0, state.ejecta);
   if (state.phase === 'nebula') return lerp(13.5, 10.8, smoothstep(0, BIRTH, state.time));
   if (state.phase === 'implosion') return lerp(10.8, 9.6, state.implosion);
-  if (state.remnant === 'black-hole') return lerp(15, 11.2, smoothstep(3, 10, after));
+  if (state.remnant === 'black-hole') {
+    // Step back from the biggest ones, or their planets would hit the camera.
+    return lerp(15, 11.2 + 5 * Math.max(0, holeRadius(state) - 0.36), smoothstep(3, 10, after));
+  }
   if (state.remnant === 'neutron-star') return lerp(15, 12.4, smoothstep(3, 10, after));
   if (state.ejecta >= 0) return lerp(10.8, 12.6, smoothstep(0, 6, after));
   return 10.8;
@@ -117,7 +125,8 @@ export interface GasProfile {
 /** The gas around the star, if there is any. `tint` is the main language. */
 export function gasAt(state: StarState, tint: Rgb): GasProfile | null {
   if (state.cloud > 0) return birthCloud(state, tint);
-  if (state.ejecta < 0) return null;
+  // A project can outlive its supernova by years. The smoke does not.
+  if (state.ejecta < 0 || state.ejecta > 22) return null;
   return state.phase === 'shedding' || state.remnant === 'white-dwarf'
     ? planetaryNebula(state.ejecta)
     : supernovaRemnant(state.ejecta, state.remnant === 'black-hole');
@@ -170,7 +179,8 @@ function supernovaRemnant(age: number, hole: boolean): GasProfile {
   const size = 0.35 + 1.12 * age ** 0.4;
   const heat = Math.exp(-age * 1.05);
   // A black hole must stay black, so the gas in front of it clears.
-  const clearing = (hole ? 0.93 : 0.2) * smoothstep(3.5, 9, age);
+  const clearing =
+    (hole ? 0.93 : 0.2) * smoothstep(3.5, 9, age) + 0.07 * Number(hole) * smoothstep(14, 22, age);
   return {
     bound: size * 1.45,
     radius: size,

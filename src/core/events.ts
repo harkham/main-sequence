@@ -1,6 +1,6 @@
 import { dateOfWeek, formatCount, formatMonth, formatWeeks, plural } from './format.ts';
 import { type Life, timeOfWeek } from './life.ts';
-import { clamp } from './physics.ts';
+import { BLACK_HOLE_MASS, clamp, commitsFromMass } from './physics.ts';
 import type { EventKind, LifeEvent } from './types.ts';
 
 interface Candidate {
@@ -17,6 +17,7 @@ const MIN_GAP_SECONDS = 2.6;
 /** When two events compete for the same moment, the rarer one wins. */
 const PRIORITY: Record<EventKind, number> = {
   ignition: 100,
+  supernova: 100,
   collapse: 100,
   nova: 80,
   silence: 60,
@@ -28,6 +29,7 @@ const PRIORITY: Record<EventKind, number> = {
 export function findEvents(life: Life): LifeEvent[] {
   const candidates = [
     ignition(life),
+    ...supernova(life),
     ...novas(life),
     ...flares(life),
     ...silences(life),
@@ -40,8 +42,10 @@ export function findEvents(life: Life): LifeEvent[] {
 
   const kept: LifeEvent[] = [];
   for (const candidate of candidates) {
-    const at = timeOfWeek(life, candidate.week);
-    if (kept.every((other) => Math.abs(other.at - at) >= MIN_GAP_SECONDS)) {
+    const major = PRIORITY[candidate.kind] === 100;
+    const exploding = candidate.kind === 'supernova' && life.collapse;
+    const at = exploding ? exploding.at : timeOfWeek(life, candidate.week);
+    if (major || kept.every((other) => Math.abs(other.at - at) >= MIN_GAP_SECONDS)) {
       kept.push({ ...candidate, at });
     }
   }
@@ -58,6 +62,21 @@ function ignition(life: Life): Candidate {
     title: 'First light',
     text: `The first commit lands in ${month(life, 0)}, and fusion begins.`,
   };
+}
+
+/** The project is alive and well, but its star is too heavy to go on. */
+function supernova(life: Life): Candidate[] {
+  if (!life.collapse) return [];
+  const { week } = life.collapse;
+  return [
+    {
+      kind: 'supernova',
+      week,
+      strength: 1,
+      title: 'Supernova',
+      text: `The project passes ${formatCount(commitsFromMass(BLACK_HOLE_MASS))} commits in ${month(life, week)}. Its core collapses into a black hole.`,
+    },
+  ];
 }
 
 const extent = (share: number) =>
@@ -179,7 +198,7 @@ function crowd(life: Life): Candidate[] {
 const ENDINGS = {
   'white-dwarf': 'Too light to explode, it will shed its layers and fade.',
   'neutron-star': 'It is heavy enough to explode.',
-  'black-hole': 'It is so heavy that nothing can stop the collapse.',
+  'black-hole': 'Nothing falls into the black hole any more.',
 } as const;
 
 function collapse(life: Life): Candidate[] {
@@ -200,7 +219,7 @@ function collapse(life: Life): Candidate[] {
       kind: 'collapse',
       week: life.endWeek,
       strength: 1,
-      title: 'Out of fuel',
+      title: life.collapse ? 'The last meal' : 'Out of fuel',
       text: `${cause} ${ENDINGS[life.fate]}`,
     },
   ];

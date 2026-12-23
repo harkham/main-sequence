@@ -7,6 +7,7 @@ import { paceAt } from '../core/pace.ts';
 import { slugOf } from '../github/atlas.ts';
 import { demoStar } from '../github/demo.ts';
 import { displayRadius } from '../render/direction.ts';
+import { usePull } from './pull.ts';
 import { useStore } from './store.ts';
 
 /** What we know about the star on stage, at the moment on screen. */
@@ -26,6 +27,8 @@ export function Panel() {
     const size = Math.min(1, Math.max(0, (displayRadius(star) - 0.1) / 2.3));
     element.style.setProperty('--width', `${75 + 50 * size}`);
   }, [star]);
+
+  usePull(life);
 
   if (!life || !star) return null;
   const { history } = life;
@@ -53,9 +56,16 @@ export function Panel() {
       <h1
         className="name"
         ref={name}
+        aria-label={repo}
         style={{ '--length': Math.max(5, repo.length) } as CSSProperties}
       >
-        {repo}
+        {/* A black hole pulls on the letters one by one. */}
+        {life.collapse
+          ? [...repo].map((letter, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: letters never move
+              <span key={index}>{letter}</span>
+            ))
+          : repo}
       </h1>
       <div className="caption">
         <h2 aria-live="polite">{caption.title}</h2>
@@ -89,9 +99,12 @@ export function Panel() {
           ) : (
             <>
               <p>{forecast(life)}</p>
-              <button type="button" className="quiet" onClick={stopCommits}>
-                Stop all commits
-              </button>
+              {/* It shows how a star ends. A black hole is past that. */}
+              {!life.collapse && (
+                <button type="button" className="quiet" onClick={stopCommits}>
+                  Stop all commits
+                </button>
+              )}
             </>
           )}
         </div>

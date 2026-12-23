@@ -1,5 +1,6 @@
 import { findEvents } from './events.ts';
 import {
+  BLACK_HOLE_MASS,
   clamp,
   fateOf,
   giantRadius,
@@ -23,6 +24,15 @@ export const EPILOGUE = 20;
 /** Seconds after the start of the epilogue at which the star lets go. */
 const SWELL_END = 4.5;
 export const FLASH_AT = 5.7;
+/** Seconds the core takes to fall in, and the light of the blast to fade. */
+const IMPLOSION = FLASH_AT - SWELL_END;
+const BLAST = 4.5;
+/** Seconds a star that is too heavy swells before its core gives way. */
+const WARNING = 2.8;
+/** Seconds after the blast at which the black hole stands clear of the smoke. */
+export const CLEAR = 9;
+/** What still glows around a black hole that nobody feeds. */
+const DORMANT = 0.05;
 
 /** A repository with no commit for a year is considered dead. */
 const SILENCE_WEEKS = 52;
@@ -49,7 +59,18 @@ export interface Life {
   hypothetical: boolean;
   /** How this star ends, or would end if commits stopped now. */
   fate: Remnant;
+  /** When it became a black hole, if it did. A project can go on after that. */
+  collapse: Collapse | null;
   duration: number;
+}
+
+export interface Collapse {
+  /** Playback time of the explosion, in seconds. */
+  at: number;
+  /** The first week that is too heavy. */
+  week: number;
+  /** Above 1 when today is so close that the blast must hurry, see pace.ts. */
+  haste: number;
 }
 
 export interface StarState {
@@ -74,6 +95,8 @@ export interface StarState {
   /** Seconds since the outer layers were ejected, or -1. */
   ejecta: number;
   remnant: Remnant | null;
+  /** 0 to 1: how much matter falls into the black hole, and lights its disc. */
+  accretion: number;
 }
 
 /** How much one step changes an average that forgets half of its past in `halfLife` steps. */
@@ -163,10 +186,19 @@ export function buildLife(history: History, options: { stopNow?: boolean } = {})
     dead,
     hypothetical,
     fate: fateOf(tracks.mass[endWeek] ?? 0.1),
+    collapse: findCollapse(tracks, endWeek),
     duration: BIRTH + BURN + (dead || hypothetical ? EPILOGUE : 0),
   };
   life.events = findEvents(life);
   return life;
+}
+
+function findCollapse({ mass }: Tracks, endWeek: number): Collapse | null {
+  const week = mass.findIndex((m) => m >= BLACK_HOLE_MASS);
+  if (week < 0) return null;
+  // Leave time for the birth cloud to clear, and for one last look at the hole.
+  const at = clamp(timeOfWeek({ endWeek }, week), BIRTH + 5.2, BIRTH + BURN - 1);
+  return { at, week, haste: Math.max(1, CLEAR / (BIRTH + BURN - at)) };
 }
 
 export const hasEpilogue = (life: Life) => life.dead || life.hypothetical;
@@ -228,30 +260,80 @@ export function stateAt(life: Life, seconds: number): StarState {
     implosion: 0,
     ejecta: -1,
     remnant: null,
+    accretion: 0,
   };
 
+  const { collapse } = life;
+  if (collapse && time > collapse.at - IMPLOSION - WARNING) applyCollapse(state, collapse);
   const after = time - BIRTH - BURN;
-  if (hasEpilogue(life) && after > 0) applyEpilogue(state, life.fate, after);
+  if (hasEpilogue(life) && after > 0) {
+    if (collapse) starve(state, after);
+    else applyEpilogue(state, life.fate, after);
+  }
 
   state.luminosity = luminosityOf(state.radius, state.temperature) * ignition;
   return state;
 }
 
+/** The core gives up while commits still arrive. The star explodes, and the hole feeds. */
+function applyCollapse(state: StarState, { at, haste }: Collapse) {
+  const age = state.time - at;
+  if (age < 0) {
+    swell(state, smoothstep(-IMPLOSION - WARNING, -IMPLOSION, age));
+    if (age > -IMPLOSION) implode(state, 1 + age / IMPLOSION);
+    return;
+  }
+  explode(state, 'black-hole', age * haste);
+  // The pace of the project is what falls in, and what makes the disc shine.
+  state.accretion = clamp(0.25 + 0.6 * state.vitality + 0.3 * state.activity);
+  if (state.phase === 'remnant') state.phase = 'feeding';
+}
+
+/** Nothing falls in any more: the disc drains, and leaves a hole in the sky. */
+function starve(state: StarState, after: number) {
+  state.phase = 'remnant';
+  const left = 1 - smoothstep(0, 10, after);
+  state.vitality *= left;
+  state.activity *= 1 - smoothstep(0, 1, after);
+  state.accretion *= lerp(DORMANT, 1, left);
+}
+
+function swell(state: StarState, amount: number) {
+  const { mass } = state;
+  state.temperature = logLerp(state.temperature, giantTemperature(mass), amount);
+  state.radius = logLerp(state.radius, Math.max(state.radius, giantRadius(mass)), amount);
+  state.phase = 'swelling';
+}
+
+function implode(state: StarState, progress: number) {
+  const fall = clamp(progress) ** 2.5;
+  state.phase = 'implosion';
+  state.implosion = fall;
+  state.radius = logLerp(state.radius, 1, fall);
+  state.temperature = logLerp(state.temperature, 40_000, fall);
+}
+
+function explode(state: StarState, fate: Remnant, age: number) {
+  const rest = remnantBody(fate, state.mass);
+  state.phase = age < BLAST ? 'supernova' : 'remnant';
+  state.implosion = 1;
+  state.ejecta = age;
+  state.remnant = fate;
+  state.mass = rest.mass;
+  state.radius = rest.radius;
+  state.temperature = rest.temperature;
+}
+
 function applyEpilogue(state: StarState, fate: Remnant, after: number) {
   state.vitality *= 1 - smoothstep(0, SWELL_END, after);
   state.activity *= 1 - smoothstep(0, 1, after);
-
-  const { mass } = state;
-  const swell = smoothstep(0, SWELL_END, after);
-  state.temperature = logLerp(state.temperature, giantTemperature(mass), swell);
-  state.radius = logLerp(state.radius, Math.max(state.radius, giantRadius(mass)), swell);
-  state.phase = 'swelling';
+  swell(state, smoothstep(0, SWELL_END, after));
   if (after <= SWELL_END) return;
-
-  const rest = remnantBody(fate, mass);
 
   if (fate === 'white-dwarf') {
     // No explosion: the envelope drifts away and uncovers the hot core.
+    const { mass } = state;
+    const rest = remnantBody(fate, mass);
     const uncover = smoothstep(SWELL_END, SWELL_END + 5, after);
     state.ejecta = after - SWELL_END;
     state.temperature = logLerp(state.temperature, 90_000, uncover);
@@ -267,20 +349,6 @@ function applyEpilogue(state: StarState, fate: Remnant, after: number) {
     return;
   }
 
-  if (after < FLASH_AT) {
-    const fall = ((after - SWELL_END) / (FLASH_AT - SWELL_END)) ** 2.5;
-    state.phase = 'implosion';
-    state.implosion = fall;
-    state.radius = logLerp(state.radius, 1, fall);
-    state.temperature = logLerp(state.temperature, 40_000, fall);
-    return;
-  }
-
-  state.phase = after < FLASH_AT + 4.5 ? 'supernova' : 'remnant';
-  state.implosion = 1;
-  state.ejecta = after - FLASH_AT;
-  state.remnant = fate;
-  state.mass = rest.mass;
-  state.radius = rest.radius;
-  state.temperature = rest.temperature;
+  if (after < FLASH_AT) implode(state, (after - SWELL_END) / IMPLOSION);
+  else explode(state, fate, after - FLASH_AT);
 }

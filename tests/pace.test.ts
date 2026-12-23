@@ -38,6 +38,19 @@ describe('the speed of playback', () => {
     expect(watch(recorded('microsoft__vscode'))).toBeGreaterThan((BIRTH + BURN) * 0.9);
   });
 
+  it('gives a supernova its time, however recent', () => {
+    const recent = buildLife(young(Array(82).fill(500), 82));
+    const { at } = recent.collapse ?? { at: 0 };
+    expect(at).toBeGreaterThan(BIRTH + BURN - 3);
+    let time = at;
+    let frames = 0;
+    while (time < recent.duration) {
+      time += paceAt(recent, time) / 60;
+      frames++;
+    }
+    expect(frames / 60).toBeGreaterThan(8.5);
+  });
+
   it('plays the birth, the ending and every event at normal speed', () => {
     for (const name of ['atom__atom', 'left-pad__left-pad', 'request__request']) {
       const life = recorded(name);

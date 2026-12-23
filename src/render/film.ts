@@ -26,7 +26,7 @@ import { hash } from '../core/random.ts';
 import { replayAt } from '../core/replay.ts';
 import { BlackHole } from './black-hole.ts';
 import { Blast } from './blast.ts';
-import { blastAt, flareAt, flashAt, gasAt, HOLE_RADIUS, starCentre } from './direction.ts';
+import { blastAt, flareAt, flashAt, gasAt, holeRadius, starCentre } from './direction.ts';
 import { Galaxy } from './galaxy.ts';
 import { Gas } from './gas.ts';
 import { chart, FIELD_OF_VIEW, plotJourney } from './journey.ts';
@@ -333,16 +333,16 @@ export class Film {
     this.#radius = radius;
     const now = { ...portrait, radius, temperature: state.temperature, archived: false };
     const over = state.ejecta >= 0;
-    const hole = state.remnant === 'black-hole';
+    const hole = state.remnant === 'black-hole' ? holeRadius(state) : 0;
     this.#star.update(state, radius, flareAt(life, state) + burst, clock, camera);
     this.#planets.update(state, clock, null, camera.position);
     this.#blast.update((age < 1.4 && blastOf(now, age)) || blastAt(life, state));
-    this.#hole.update(HOLE_RADIUS, hole ? smoothstep(1.2, 5, state.ejecta) : 0, clock);
+    this.#hole.update(hole, hole ? smoothstep(1.2, 5, state.ejecta) : 0, state.accretion, clock);
     this.#pulsar.update(
       state.remnant === 'neutron-star' ? smoothstep(1.5, 6, state.ejecta) : 0,
       clock,
     );
-    const solid = hole ? HOLE_RADIUS * 2.55 : state.ignition > 0.35 ? radius : 0;
+    const solid = hole ? hole * 2.55 : state.ignition > 0.35 ? radius : 0;
     const gas = over ? gasAt(state, portrait.tint) : gasOf(now, age);
     this.#gas.update(gas, solid, portrait.seed, clock);
   }

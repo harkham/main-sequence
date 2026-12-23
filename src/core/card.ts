@@ -55,11 +55,20 @@ export function renderCard(life: Life): string {
   const glow = toCss(light);
   const rim = toCss(blackbody(Math.max(2000, state.temperature * 0.6), 2));
   const hole = state.remnant === 'black-hole';
-  const radius = state.remnant ? (hole ? 24 : 7) : 26 + 13 * Math.log10(1 + state.radius);
+  const radius = state.remnant
+    ? hole
+      ? clamp(15 + 3.2 * Math.log2(state.mass / 7), 15, 28)
+      : 7
+    : 26 + 13 * Math.log10(1 + state.radius);
+  // The disc shines when it is fed, and is a mere trace when it is not.
+  const disc = Math.round(radius * 3.4);
+  const tilt = Math.round(radius * 0.62);
+  const shine = Number((0.12 + 0.88 * state.accretion).toFixed(2));
   const nameSize = clamp(560 / Math.max(8, name.length), 26, 52);
 
   // A project that still gets commits must not look dead on somebody's page.
   const stage = stageName(life, state);
+  const feeding = state.phase === 'feeding' ? ', still growing' : '';
   const condition = life.hypothetical ? ' if every commit stopped' : '';
   const verb = life.hypothetical ? 'would become' : 'is';
   const article = /^[aeiou]/i.test(stage) ? 'an' : 'a';
@@ -77,12 +86,12 @@ export function renderCard(life: Life): string {
     ? { back: AROUND[state.remnant], front: '' }
     : orbits(history.contributors, radius, toCss(starlight(state)));
   const body = hole
-    ? `<ellipse cx="520" cy="86" rx="82" ry="15" fill="none" stroke="${glow}" stroke-width="7" opacity=".85"/><circle cx="520" cy="86" r="${radius}" fill="#000" stroke="${glow}" stroke-width="3"/><path d="M438 86a82 15 0 0 0 164 0" fill="none" stroke="${glow}" stroke-width="7"/>`
+    ? `<ellipse cx="520" cy="86" rx="${disc}" ry="${tilt}" fill="none" stroke="${glow}" stroke-width="7" opacity="${shine}"/><circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="#000" stroke="${glow}" stroke-width="3" stroke-opacity="${Math.max(0.35, shine)}"/><path d="M${520 - disc} 86a${disc} ${tilt} 0 0 0 ${2 * disc} 0" fill="none" stroke="${glow}" stroke-width="7" stroke-opacity="${shine}"/>`
     : `${around.back}<circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="url(#s)"/>${around.front}`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(description)}">
 <defs>
-<radialGradient id="g"><stop offset="0" stop-color="${glow}" stop-opacity=".75"/><stop offset=".35" stop-color="${glow}" stop-opacity=".22"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient>
+<radialGradient id="g"><stop offset="0" stop-color="${glow}" stop-opacity="${hole ? shine * 0.75 : 0.75}"/><stop offset=".35" stop-color="${glow}" stop-opacity="${hole ? shine * 0.22 : 0.22}"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient>
 <radialGradient id="s"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="${glow}"/><stop offset="1" stop-color="${rim}"/></radialGradient>
 <linearGradient id="b" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-34" y2="206"><stop offset="0" stop-color="#cfe0ff" stop-opacity="0"/><stop offset=".5" stop-color="#eef4ff"/><stop offset="1" stop-color="#cfe0ff" stop-opacity="0"/></linearGradient>
 <radialGradient id="n"><stop offset=".12" stop-color="#2fd0b4" stop-opacity=".1"/><stop offset=".52" stop-color="#2fd0b4" stop-opacity=".34"/><stop offset=".72" stop-color="#ff8a4c" stop-opacity=".5"/><stop offset="1" stop-color="#ff5a36" stop-opacity="0"/></radialGradient>
@@ -95,7 +104,7 @@ export function renderCard(life: Life): string {
 ${body}
 <text class="q" x="28" y="42" font-size="15">${escapeXml(owner)}</text>
 <text x="26" y="${(46 + nameSize * 0.86).toFixed(1)}" font-size="${nameSize.toFixed(1)}" font-weight="700" letter-spacing="-1">${escapeXml(name)}</text>
-<text x="28" y="128" font-size="17" font-weight="600" style="fill:${glow}">${escapeXml(condition ? `${stage},${condition}` : stage)}</text>
+<text x="28" y="128" font-size="17" font-weight="600" style="fill:${glow}">${escapeXml(condition ? `${stage},${condition}` : `${stage}${feeding}`)}</text>
 <text class="q" x="28" y="152" font-size="14">${escapeXml(`${formatMass(state.mass)}, ${state.temperature > 0 ? `${formatTemperature(state.temperature)}, ` : ''}${plural(history.totalCommits, 'commit')}`)}</text>
 ${lines}
 </g>

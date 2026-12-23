@@ -365,6 +365,14 @@ main {
   margin: 2px 0 0 -0.04em;
 }
 
+.name > span {
+  display: inline-block;
+  white-space: pre;
+  transform-origin: 0 60%;
+  /* The shadow of a letter would fall on the one before it. */
+  text-shadow: none;
+}
+
 .caption {
   min-height: 7.4rem;
   margin-top: 22px;
@@ -614,6 +622,82 @@ main {
 .planet-card strong {
   display: block;
   font-size: 1rem;
+}
+
+/* All that is left when a black hole has eaten the page. */
+
+.release {
+  position: fixed;
+  z-index: 3;
+  bottom: 36px;
+  left: 50%;
+  translate: -50%;
+  animation: appear 1.6s ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.stage::after {
+  transition: opacity 1.6s;
+}
+
+.app[data-swallowed="part"] .release {
+  /* The timeline is still there. */
+  bottom: 140px;
+}
+
+.app[data-swallowed="all"] .stage::after {
+  opacity: 0;
+}
+
+/* The size of a black hole, beside it. Small screens have it in the readings. */
+
+.hole-size {
+  position: absolute;
+  z-index: 1;
+  right: var(--gutter);
+  bottom: 124px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: right;
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+  text-shadow:
+    0 0 10px #000,
+    0 0 3px #000;
+  pointer-events: none;
+}
+
+.hole-size strong {
+  display: block;
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.hole-size svg {
+  overflow: visible;
+}
+
+.hole-size .now {
+  fill: #000;
+  stroke: var(--starlight);
+  stroke-width: 2;
+}
+
+.hole-size .newborn {
+  fill: var(--ink);
+}
+
+@media (max-width: 1000px), (max-height: 640px), (max-aspect-ratio: 1 / 1) {
+  .hole-size {
+    display: none;
+  }
 }
 
 /* Guide */

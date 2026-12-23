@@ -55,6 +55,10 @@ function grow(state: StarState, life: Life, week: number): StarState {
   const index = Math.min(Math.floor(week), cumulative.length - 1);
   const before = cumulative[index - 1] ?? 0;
   const commits = lerp(before, cumulative[index] ?? before, clamp(week - index));
+  // A star that collapses has left the laws of burning ones.
+  if (state.implosion > 0 || state.phase === 'swelling') {
+    return { ...state, commits: Math.round(commits) };
+  }
   const mass = massFromCommits(commits);
   const { temperature, radius } = burn(mass, state.vitality);
   return {

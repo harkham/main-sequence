@@ -39,10 +39,17 @@ export function spectrum(life: Life, columns: number): Float32Array {
       const last = Math.max(first, Math.ceil(weekAtTime(life, Math.min(to, collapse))) - 1);
       for (let w = first; w <= last; w++) peak = Math.max(peak, activity[w] ?? 0);
       power = (0.1 + 0.2 * state.vitality) * texture + 0.95 * peak ** 0.75;
+      if (life.collapse && to > life.collapse.at) {
+        const flash = Math.exp(-Math.max(0, from - life.collapse.at) * 2.2);
+        power += 1.2 * flash;
+        [r, g, b] = [r + flash, g + flash, b + flash];
+      }
     } else {
       const after = from - collapse;
       if (state.phase === 'swelling' || state.phase === 'implosion') {
         power = 0.13 * texture + 0.5 * state.implosion;
+      } else if (life.collapse) {
+        power = (0.03 + 0.3 * state.accretion) * texture;
       } else if (life.fate === 'white-dwarf') {
         power = (0.1 + 0.6 * Math.exp(-state.ejecta * 0.22)) * texture;
       } else {

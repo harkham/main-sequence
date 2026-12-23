@@ -53,20 +53,23 @@ The maps work without WebGL. Each page shows up to 12 repositories or 24 folders
 
 As in the real sky, the ending depends on the mass:
 
-| Commits         | What remains                         | For example                            |
-| --------------- | ------------------------------------ | -------------------------------------- |
-| Under 6,400     | A white dwarf, inside a shell of gas | left-pad, request                      |
-| 6,400 to 40,000 | A pulsar, after a supernova          | Atom, AngularJS                        |
-| Over 40,000     | A black hole                         | Linux, if you press _Stop all commits_ |
+| Commits         | What remains                     | For example       |
+| --------------- | -------------------------------- | ----------------- |
+| Under 6,400     | A white dwarf, in a shell of gas | left-pad, request |
+| 6,400 to 40,000 | A pulsar, after a supernova      | Atom, AngularJS   |
+
+The heaviest projects do not wait for the end. At 40,000 commits a star cannot hold itself up any more: it explodes while people still work on it, and becomes a black hole. Every new commit falls in and makes it grow, without a limit. Its disc of gas shines with the pace of the project. If commits stop, the light goes out.
+
+VS Code collapsed in 2019 and three.js in 2022. [Linux](https://harkham.github.io/main-sequence/?repo=torvalds/linux) did in 2007, and is now 650 km across, 16 times wider than at its birth. The bigger ones pull on the text of the page and swallow it during the playback: a few letters for VS Code, everything for Linux. A button brings the page back, and nothing moves if your device asks for reduced motion.
 
 The bar under the star is the whole life of the project, drawn as a spectrum: one line for each week of commits. Playback speeds up when nothing new happens, and slows down before the next event. The _Atlas_ places every star on a Hertzsprung-Russell diagram, the chart astronomers use to compare real ones.
 
 _Save card_ exports a portrait for your own README, and so does `pnpm card owner/name > star.svg`:
 
-|                                                                                                                  |                                                                                                                           |
-| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| [![Svelte is a blue giant](assets/svelte.svg)](https://harkham.github.io/main-sequence/?repo=sveltejs/svelte)    | [![Atom is a pulsar](assets/atom.svg)](https://harkham.github.io/main-sequence/?repo=atom/atom)                           |
-| [![Request is a white dwarf](assets/request.svg)](https://harkham.github.io/main-sequence/?repo=request/request) | [![Linux would become a black hole](assets/linux.svg)](https://harkham.github.io/main-sequence/?repo=torvalds/linux&stop) |
+|                                                                                                                  |                                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [![Svelte is a blue giant](assets/svelte.svg)](https://harkham.github.io/main-sequence/?repo=sveltejs/svelte)    | [![Atom is a pulsar](assets/atom.svg)](https://harkham.github.io/main-sequence/?repo=atom/atom)                               |
+| [![Request is a white dwarf](assets/request.svg)](https://harkham.github.io/main-sequence/?repo=request/request) | [![Linux is a black hole, and still growing](assets/linux.svg)](https://harkham.github.io/main-sequence/?repo=torvalds/linux) |
 
 ## What is true, and what is not
 
@@ -75,6 +78,7 @@ One law is invented: the one that turns commits into mass. From there, the physi
 - Temperature, size and brightness follow the scaling laws of real stars (T ∝ M^0.5, R ∝ M^0.8, Stefan-Boltzmann).
 - Colours are those of a black body, only more vivid. White is the white of Vega, as for astronomers, and not the white of a screen. Otherwise the Sun would not be yellow.
 - The limits between the three endings are the real ones: 8 and about 20 solar masses.
+- A black hole gains the mass that falls in, and its radius follows: 2.95 km for each Sun. On screen it grows with the cube root, or the small ones would be invisible. The size written beside it is the real one.
 - The blast of a supernova slows down as it sweeps up matter, r ∝ t^0.4.
 - Around the black hole, every pixel follows a ray of light through curved space. Nobody drew the far side of the disc above the shadow, or the thin ring inside it: they come out of the equation. The shadow is within 1% of its exact size.
 

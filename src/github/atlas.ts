@@ -9,7 +9,8 @@ export interface AtlasEntry {
   stage: string;
   mass: number;
   dead: boolean;
-  /** Its path across the diagram while it burned: temperature and luminosity. */
+  /** Its path across the diagram while it burned: temperature and luminosity.
+   * A star that became a black hole stops where it exploded. */
   track: [temperature: number, luminosity: number][];
 }
 
@@ -23,8 +24,10 @@ export const findEntry = (atlas: AtlasEntry[], repo: string) =>
 const round = (n: number) => Number(n.toPrecision(3));
 
 export function atlasEntry(life: Life): AtlasEntry {
+  // Four seconds before the blast, it starts to swell.
+  const burning = life.collapse ? life.collapse.at - 4 - BIRTH : BURN;
   const track = Array.from({ length: POINTS }, (_, i): [number, number] => {
-    const state = stateAt(life, BIRTH + BURN * (i / (POINTS - 1)));
+    const state = stateAt(life, BIRTH + burning * (i / (POINTS - 1)));
     return [round(state.temperature), round(state.luminosity)];
   });
   return {

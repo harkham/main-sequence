@@ -131,11 +131,71 @@ test('imagines the end of a living repository, then undoes it', async ({ page })
   await expect(page.getByRole('button', { name: 'Stop all commits' })).toBeVisible();
 });
 
-test('explains the rules, and leads to the black hole of Linux', async ({ page }) => {
+test.describe('a black hole', () => {
+  const pulled = (page: Page) =>
+    page
+      .locator('.name > span')
+      .evaluateAll((letters) => letters.map((e) => new DOMMatrix(getComputedStyle(e).transform).e));
+
+  test('says how big it is, and pulls on the page without tearing it', async ({ page }) => {
+    await page.goto('./?repo=torvalds/linux');
+    await expect(page.getByRole('complementary', { name: 'Size of the black hole' })).toBeHidden();
+    await slider(page).focus();
+    await page.keyboard.press('End');
+    const size = page.getByRole('complementary', { name: 'Size of the black hole' });
+    await expect(size).toContainText('times wider than at its birth');
+    await expect(name(page)).toHaveText('linux');
+    await expect.poll(async () => (await pulled(page)).at(-1)).toBeGreaterThan(8);
+    // The letters stay in order.
+    const shifts = await pulled(page);
+    expect(shifts).toEqual([...shifts].sort((a, b) => a - b));
+    // Nothing runs away from the pointer. The button moves until the pointer is there.
+    await expect(page.getByRole('button', { name: 'Stop all commits' })).toHaveCount(0);
+    const button = await page.getByRole('button', { name: 'Code map' }).boundingBox();
+    if (!button) throw new Error('No button');
+    await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
+    await expect.poll(async () => (await pulled(page)).at(-1)).toBeLessThan(1);
+  });
+
+  test('eats the whole page, and gives it back', async ({ page }) => {
+    // It takes its time.
+    test.setTimeout(150_000);
+    await page.goto('./?repo=torvalds/linux');
+    // Only the playback feeds it: jumping to the end is not enough.
+    await slider(page).focus();
+    await page.keyboard.press('End');
+    const back = page.getByRole('button', { name: 'Bring the page back' });
+    await expect(back).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.mouse.move(5, 5);
+    await expect(back).toBeVisible({ timeout: 120_000 });
+    const opacity = (selector: string) =>
+      page.locator(selector).evaluateAll((all) => all.map((e) => getComputedStyle(e).opacity));
+    const everything = '.name > span, .caption > *, .masthead nav > button, .timeline > *';
+    expect(new Set(await opacity(everything))).toEqual(new Set(['0']));
+    await back.click();
+    await expect.poll(async () => new Set(await opacity(everything))).toEqual(new Set(['1']));
+    await expect(back).toHaveCount(0);
+    await expect.poll(async () => (await pulled(page)).at(-1)).toBeGreaterThan(8);
+  });
+
+  test('leaves the page alone when less motion is asked for', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./?repo=torvalds/linux');
+    await expect(page.getByRole('heading', { name: 'Black hole' })).toBeVisible();
+    await page.waitForTimeout(400);
+    expect((await pulled(page)).every((x) => x === 0)).toBe(true);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  });
+});
+
+test('explains the rules, and leads to a black hole that nobody feeds', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'How it works' }).click();
   const guide = page.getByRole('dialog', { name: 'How it works' });
-  await expect(guide).toContainText('40,000 or more commits');
+  await expect(guide).toContainText('At 40,000 commits');
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 720 });
     expect(await guide.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
@@ -144,7 +204,7 @@ test('explains the rules, and leads to the black hole of Linux', async ({ page }
   await page.keyboard.press('Escape');
   await expect(guide).toBeHidden();
   await page.getByRole('button', { name: 'How it works' }).click();
-  await guide.getByRole('link', { name: 'See what Linux would become' }).click();
+  await guide.getByRole('link', { name: 'See Linux without commits' }).click();
   await expect(name(page)).toHaveText('linux');
   await expect(page).toHaveURL(/repo=torvalds\/linux&stop$/);
 });
@@ -210,7 +270,7 @@ test.describe('for everyone', () => {
   ]) {
     test(`fits a ${size.width} by ${size.height} screen`, async ({ page }) => {
       await page.setViewportSize(size);
-      for (const path of ['./', './?repo=angular/angular.js']) {
+      for (const path of ['./', './?repo=angular/angular.js', './?repo=torvalds/linux']) {
         await page.goto(path);
         await expect(name(page)).toBeVisible();
         const overflow = await page.evaluate(

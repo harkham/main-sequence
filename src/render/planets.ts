@@ -13,6 +13,7 @@ import { type Life, type StarState, timeOfWeek } from '../core/life.ts';
 import { blackbody, clamp, smoothstep } from '../core/physics.ts';
 import { hash, random } from '../core/random.ts';
 import type { Contributor } from '../core/types.ts';
+import { holeRadius } from './direction.ts';
 import { NOISE_GLSL } from './noise.ts';
 
 const SEGMENTS = 256;
@@ -181,12 +182,13 @@ export class PlanetSystem {
   }
 
   update(state: StarState, clock: number, hovered: string | null, eye: Vector3) {
-    const hole = state.remnant === 'black-hole';
+    const hole = state.remnant === 'black-hole' ? holeRadius(state) : 0;
     const light = blackbody(hole ? 4000 : state.temperature, 1.2);
     // A supernova pushes its planets outwards before the light goes out.
     const push = state.remnant ? smoothstep(0, 6, state.ejecta) : 0;
     const flash = state.phase === 'supernova' ? Math.exp(-state.ejecta * 0.9) * 5 : 0;
-    const power = (state.remnant ? 0.35 : 0.75 + 0.5 * state.vitality) + flash;
+    const power =
+      (state.remnant ? 0.35 + 0.6 * state.accretion : 0.75 + 0.5 * state.vitality) + flash;
 
     for (const planet of this.#planets) {
       const { contributor, body, path } = planet;
@@ -197,7 +199,7 @@ export class PlanetSystem {
 
       const gone = state.week > contributor.lastWeek + 26;
       // Beside a black hole they stay out of its disc.
-      const distance = planet.distance + push * (hole ? 1.75 : 0.28 * planet.distance);
+      const distance = planet.distance + push * (hole ? 5 * hole : 0.28 * planet.distance);
       const turn = (planet.phase + clock * planet.speed * 0.4) % 1;
       const angle = turn * Math.PI * 2;
       body.position.set(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);

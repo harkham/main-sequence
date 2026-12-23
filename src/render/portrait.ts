@@ -82,6 +82,7 @@ export function starOf(look: Portrait, age: number): StarState {
     implosion: 0,
     ejecta: -1,
     remnant: look.archived ? 'white-dwarf' : null,
+    accretion: 0,
   };
 }
 

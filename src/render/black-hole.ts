@@ -38,7 +38,7 @@ void main() {
 const fragment = /* glsl */ `
 ${NOISE_GLSL}
 uniform samplerCube uSky;
-uniform float uTime, uRadius, uReveal, uSkyGain;
+uniform float uTime, uRadius, uReveal, uFeed, uSkyGain;
 varying vec3 vWorld;
 
 vec4 disc(vec3 hit, vec3 ray) {
@@ -56,7 +56,8 @@ vec4 disc(vec3 hit, vec3 ray) {
     vec3 p = vec3(cos(angle) * r * 0.5, r * 2.3, sin(angle) * r * 0.5) + 17.0 * float(k);
     gas += fbm(p) * (1.0 - abs(2.0 * phase - 1.0));
   }
-  gas = smoothstep(0.30, 0.74, gas);
+  // A starving disc breaks up before it fades.
+  gas = smoothstep(0.30, 0.74, gas - 0.16 * (1.0 - uFeed)) * min(1.0, uFeed * 2.0);
 
   // Relativistic beaming: the side that comes towards us is brighter and bluer.
   vec3 orbit = normalize(vec3(hit.z, 0.0, -hit.x));
@@ -69,7 +70,8 @@ vec4 disc(vec3 hit, vec3 ray) {
   vec3 color = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.56, 0.2), smoothstep(0.15, 0.6, heat));
   color = mix(color, vec3(0.86, 0.92, 1.0), smoothstep(0.75, 1.45, heat));
   float power = pow(shift, 3.0) * pow(3.3 / r, 1.5) * (0.12 + 1.5 * gas);
-  return vec4(color * power * 4.6, clamp(band * (0.25 + 0.9 * gas), 0.0, 1.0)) * vec4(vec3(band), 1.0);
+  float opacity = clamp(band * (0.25 * uFeed + 0.9 * gas), 0.0, 1.0);
+  return vec4(color * power * band * 4.6 * uFeed, opacity);
 }
 
 vec3 pull(vec3 p, float h2) {
@@ -176,6 +178,7 @@ export class BlackHole {
         uTime: { value: 0 },
         uRadius: { value: 1 },
         uReveal: { value: 0 },
+        uFeed: { value: 1 },
       },
     });
     this.mesh = new Mesh(new SphereGeometry(EXTENT * 1.01, 48, 32), this.#material);
@@ -183,14 +186,16 @@ export class BlackHole {
     this.mesh.visible = false;
   }
 
-  update(radius: number, reveal: number, clock: number) {
+  /** `feed`, from 0 to 1, is how much gas there is to light the disc. */
+  update(radius: number, reveal: number, feed: number, clock: number) {
     this.mesh.visible = reveal > 0.001;
     if (!this.mesh.visible) return;
     this.mesh.scale.setScalar(radius);
-    const { uTime, uRadius, uReveal } = this.#material.uniforms;
+    const { uTime, uRadius, uReveal, uFeed } = this.#material.uniforms;
     if (uTime) uTime.value = clock;
     if (uRadius) uRadius.value = radius;
     if (uReveal) uReveal.value = reveal;
+    if (uFeed) uFeed.value = feed;
   }
 
   dispose() {

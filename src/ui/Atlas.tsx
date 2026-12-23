@@ -33,7 +33,8 @@ export function Atlas() {
           <h2 id="atlas">Atlas</h2>
           <p>
             Each line follows a repository from its first commit to today. Growing projects climb to
-            the hot, bright side. When commits slow down, they drift to the red giants.
+            the hot, bright side. When commits slow down, they drift to the red giants. Black holes
+            stay where they exploded.
           </p>
         </div>
         <button type="button" className="quiet" onClick={() => setOpen(false)}>
@@ -222,7 +223,7 @@ function Diagram() {
                 }}
               >
                 <circle className="reach" cx={cx} cy={cy} r={22} />
-                {entry.dead ? (
+                {entry.dead || isHole(entry) ? (
                   <circle cx={cx} cy={cy} r={radius} fill="#000" stroke={color} strokeWidth={2} />
                 ) : (
                   <circle cx={cx} cy={cy} r={radius} fill={color} />
@@ -255,4 +256,6 @@ function Diagram() {
 }
 
 const nameOf = ({ repo }: AtlasEntry) => repo.split('/')[1] ?? repo;
-const stageOf = ({ dead, stage }: AtlasEntry) => (dead ? `Now a ${stage.toLowerCase()}` : stage);
+const isHole = ({ stage }: AtlasEntry) => /black hole/i.test(stage);
+const stageOf = (entry: AtlasEntry) =>
+  entry.dead || isHole(entry) ? `Now a ${entry.stage.toLowerCase()}` : entry.stage;

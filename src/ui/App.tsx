@@ -6,6 +6,7 @@ import { COMMIT, SOURCE, VERSION } from '../version.ts';
 import { Atlas } from './Atlas.tsx';
 import { Explorer } from './Explorer.tsx';
 import { Guide } from './Guide.tsx';
+import { HoleSize } from './HoleSize.tsx';
 import { Intro } from './Intro.tsx';
 import { Panel, ShareButtons } from './Panel.tsx';
 import { ProfileStory } from './ProfileStory.tsx';
@@ -20,6 +21,8 @@ export function App() {
   const exploration = useStore((s) => s.exploration);
   const flight = useStore((s) => s.flight);
   const drawing = useStore((s) => s.drawing);
+  const swallowed = useStore((s) => s.swallowed);
+  const release = useStore((s) => s.release);
   const showIntro = useStore((s) => s.showIntro);
   const setAtlasOpen = useStore((s) => s.setAtlasOpen);
   const repo = useStore((s) => s.life?.history.repo);
@@ -58,7 +61,11 @@ export function App() {
   }, []);
 
   return (
-    <div className="app" data-view={exploration?.mode ?? (intro ? 'intro' : 'star')}>
+    <div
+      className="app"
+      data-swallowed={swallowed}
+      data-view={exploration?.mode ?? (intro ? 'intro' : 'star')}
+    >
       {repo && <Stage />}
       <header className="masthead">
         <button
@@ -104,6 +111,12 @@ export function App() {
         )}
       </main>
       {!exploration && (intro ? <Colophon /> : <Timeline />)}
+      {!exploration && !intro && <HoleSize />}
+      {swallowed !== 'none' && (
+        <button type="button" className="quiet release" onClick={release}>
+          Bring the page back
+        </button>
+      )}
       {flight ? <Voyage flight={flight} /> : <Loading />}
       <Atlas />
     </div>

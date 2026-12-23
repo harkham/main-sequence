@@ -1,12 +1,21 @@
-import { formatCount, formatMass, formatRadius, formatTemperature, plural } from './format.ts';
+import {
+  dateOfWeek,
+  formatCount,
+  formatMass,
+  formatMonth,
+  formatRadius,
+  formatTemperature,
+  plural,
+} from './format.ts';
 import { BIRTH, type Life, type StarState } from './life.ts';
-import { commitsFromMass, SUPERNOVA_MASS, starName } from './physics.ts';
+import { BLACK_HOLE_MASS, commitsFromMass, SUPERNOVA_MASS, starName } from './physics.ts';
+import { sizeOf } from './scale.ts';
 import type { Remnant } from './types.ts';
 
 const REMNANT_NAME: Record<Remnant, string> = {
   'white-dwarf': 'White dwarf',
   'neutron-star': 'Pulsar',
-  'black-hole': 'Black hole',
+  'black-hole': 'Dormant black hole',
 };
 
 export interface Caption {
@@ -16,6 +25,9 @@ export interface Caption {
 
 /** How long an event stays on screen, in seconds of playback. */
 const EVENT_HOLD = 2.6;
+
+/** The last gas still circles the hole. */
+const starving = (state: StarState) => state.accretion > 0.12;
 
 export function stageName(life: Life, state: StarState): string {
   switch (state.phase) {
@@ -29,7 +41,10 @@ export function stageName(life: Life, state: StarState): string {
       return 'Core collapse';
     case 'supernova':
       return 'Supernova';
+    case 'feeding':
+      return 'Black hole';
     case 'remnant':
+      if (starving(state)) return 'Starving black hole';
       return REMNANT_NAME[life.fate];
     default:
       return starName(state.temperature, state.radius, state.mass);
@@ -46,7 +61,12 @@ export function captionAt(life: Life, state: StarState): Caption {
       text: 'An idea, some gas and some dust. Gravity does the rest.',
     };
   }
-  if (phase === 'burning' || phase === 'giant' || phase === 'swelling') {
+  const quiet = phase === 'burning' || phase === 'giant' || phase === 'swelling';
+  if (
+    quiet ||
+    phase === 'feeding' ||
+    (life.collapse && (phase === 'supernova' || phase === 'remnant'))
+  ) {
     const event = life.events.findLast((e) => e.at <= time && time - e.at < EVENT_HOLD);
     if (event) return { title: event.title, text: event.text };
   }
@@ -62,7 +82,9 @@ export function captionAt(life: Life, state: StarState): Caption {
     case 'swelling':
       return {
         title,
-        text: 'No more commits, no more fuel. The outer layers swell and cool.',
+        text: life.collapse
+          ? 'Commits keep coming, but the star is too heavy to last. The core is about to give way.'
+          : 'No more commits, no more fuel. The outer layers swell and cool.',
       };
     case 'shedding':
       return {
@@ -74,10 +96,19 @@ export function captionAt(life: Life, state: StarState): Caption {
     case 'supernova':
       return {
         title,
-        text: `${plural(life.history.totalCommits, 'commit')} scattered across space. Other projects will be built from them.`,
+        text: life.collapse
+          ? `Past ${formatCount(commitsFromMass(BLACK_HOLE_MASS))} commits, nothing can hold the core up. The project goes on, and feeds what is left.`
+          : `${plural(life.history.totalCommits, 'commit')} scattered across space. Other projects will be built from them.`,
       };
+    case 'feeding':
+      return { title, text: feedingText(state) };
     default:
-      return { title, text: remnantText(life) };
+      return {
+        title,
+        text: starving(state)
+          ? 'The last of the gas circles the hole and falls in. The light is going out.'
+          : remnantText(life),
+      };
   }
 }
 
@@ -91,6 +122,14 @@ function burningText(state: StarState): string {
   return 'Commits arrive less often than they used to. The star starts to swell and cool.';
 }
 
+function feedingText(state: StarState): string {
+  if (state.vitality > 0.985) {
+    return 'Commits pour in at their best pace ever. The gas blazes before it falls.';
+  }
+  if (state.vitality > 0.3) return 'Every commit falls in, and the hole gets bigger.';
+  return 'Commits are rare now. The disc runs out of gas, and dims.';
+}
+
 function remnantText({ fate, history }: Life): string {
   switch (fate) {
     case 'white-dwarf':
@@ -98,7 +137,7 @@ function remnantText({ fate, history }: Life): string {
     case 'neutron-star':
       return 'All that code in a ball 24 km wide, sweeping the sky like a lighthouse.';
     case 'black-hole':
-      return 'Even light cannot leave. Everything that depended on it still orbits.';
+      return 'Nothing falls in, so nothing shines. Everything that depended on it still orbits.';
   }
 }
 
@@ -129,6 +168,19 @@ export function readings(life: Life, state: StarState): Reading[] {
     value: String(people),
     meaning,
   });
+  if (state.remnant === 'black-hole') {
+    const fed = state.phase !== 'remnant';
+    return [
+      { label: 'Mass', value: formatMass(state.mass), meaning: plural(state.commits, 'commit') },
+      { label: 'Surface', value: 'None', meaning: 'only an event horizon' },
+      {
+        label: 'Radius',
+        value: formatRadius(state.radius),
+        meaning: `could swallow ${sizeOf(state.radius).world.split(',')[0]}`,
+      },
+      planets(fed ? 'at a safe distance' : 'left in the dark'),
+    ];
+  }
   if (state.remnant || state.phase === 'shedding') {
     return [
       {
@@ -183,8 +235,13 @@ const contributorTotal = (count: number) =>
 export function forecast(life: Life): string {
   const mass = life.tracks.mass[life.endWeek] ?? 0.1;
   const name = REMNANT_NAME[life.fate].toLowerCase();
+  if (life.collapse) {
+    const since = formatMonth(dateOfWeek(life.history.startWeek, life.collapse.week));
+    return `A black hole since ${since}. It grows for as long as commits arrive. If they stopped, it would go dark.`;
+  }
   if (mass >= SUPERNOVA_MASS) {
-    return `If every commit stopped today, it would explode and leave a ${name}.`;
+    const missing = Math.ceil(commitsFromMass(BLACK_HOLE_MASS) - life.history.totalCommits);
+    return `If every commit stopped today, it would explode and leave a ${name}. It needs ${plural(missing, 'more commit', 'more commits')} to become a black hole.`;
   }
   const missing = Math.ceil(commitsFromMass(SUPERNOVA_MASS) - life.history.totalCommits);
   return `If every commit stopped today, it would fade into a ${name}. It needs ${plural(missing, 'more commit', 'more commits')} to earn a supernova.`;

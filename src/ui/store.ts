@@ -51,6 +51,11 @@ export interface Store {
   flight: Flight | null;
   finishFlight(): void;
   error: string | null;
+  /** How much of the page a black hole has eaten, once it is done. See pull.ts. */
+  swallowed: 'none' | 'part' | 'all';
+  /** Whether the visitor took the page back. It lasts until the story starts over. */
+  resisting: boolean;
+  release(): void;
   /** Whether the 3D view works, and if not, why. */
   drawing: 'ok' | 'unsupported' | 'failed';
 
@@ -112,6 +117,9 @@ export const useStore = create<Store>()((set, get) => {
     },
     pending: null,
     error: null,
+    swallowed: 'none',
+    resisting: false,
+    release: () => set({ swallowed: 'none', resisting: true }),
     drawing: 'ok',
 
     async start() {

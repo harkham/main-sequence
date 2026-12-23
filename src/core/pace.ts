@@ -1,4 +1,4 @@
-import { BIRTH, BURN, type Life, stateAt, timeOfWeek } from './life.ts';
+import { BIRTH, BURN, CLEAR, type Life, stateAt, timeOfWeek } from './life.ts';
 import { clamp, lerp, smoothstep } from './physics.ts';
 
 /** Playback speed when nothing happens. */
@@ -17,13 +17,19 @@ const ARRIVAL_HOLD = 1.4;
 export function paceAt(life: Life, time: number): number {
   const end = BIRTH + BURN;
   if (time < BIRTH || time >= end) return 1;
+  const { collapse } = life;
+  if (collapse && time > collapse.at - 4 && time < collapse.at + CLEAR / collapse.haste) {
+    // When today is close, slow time down so that the blast takes as long as any other.
+    return time < collapse.at ? 1 : 1 / collapse.haste;
+  }
   const now = stateAt(life, time);
   const next = stateAt(life, Math.min(end, time + WINDOW));
   const total = life.tracks.cumulative[life.endWeek] || 1;
   // 1 when commits arrive at the average rate of the whole project.
   const commits = ((next.commits - now.commits) / total) * (BURN / WINDOW);
+  // A black hole has no surface, and only its size changes.
   const looks =
-    Math.abs(Math.log(next.temperature / now.temperature)) +
+    Math.abs(Math.log((next.temperature || 1) / (now.temperature || 1))) +
     Math.abs(Math.log(next.radius / now.radius));
   const change = Math.max(commits, looks * 4);
   let pace = lerp(FASTEST, 1, smoothstep(0.02, 0.4, change));
@@ -34,6 +40,7 @@ export function paceAt(life: Life, time: number): number {
     pace = Math.min(pace, 1 + 3 * Math.max(0, away));
   };
   for (const { at } of life.events) hold(at, EVENT_HOLD);
+  if (collapse && time < collapse.at) hold(collapse.at - 4, 4);
   for (const { firstWeek } of life.history.contributors)
     hold(timeOfWeek(life, firstWeek), ARRIVAL_HOLD);
   // Let the last state of a living star, or the start of an ending, sink in.

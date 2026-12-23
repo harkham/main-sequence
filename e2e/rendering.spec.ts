@@ -54,7 +54,7 @@ test('draws the cloud where a star is born', async ({ page }) => {
 for (const [ending, query] of [
   ['white dwarf', 'repo=request/request'],
   ['pulsar', 'repo=atom/atom'],
-  ['black hole', 'repo=torvalds/linux&stop'],
+  ['black hole', 'repo=torvalds/linux'],
 ] as const) {
   test(`draws a ${ending}`, async ({ page }) => {
     // Goes straight to the end of the story.
@@ -67,6 +67,17 @@ for (const [ending, query] of [
     expect(errors).toEqual([]);
   });
 }
+
+test('draws a black hole that nobody feeds', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors = await open(page, 'repo=torvalds/linux&stop');
+  const { mean, brightest } = await measure(page);
+  // The disc is almost out, but its ring and the sky are still there.
+  expect(brightest).toBeGreaterThan(25);
+  expect(mean).toBeGreaterThan(1);
+  expect(mean).toBeLessThan(60);
+  expect(errors).toEqual([]);
+});
 
 test('flies from a galaxy into the WebGL scene before the first commit', async ({ page }) => {
   // The atlas has the actual history of atom/atom. Only the account needs a fixture.

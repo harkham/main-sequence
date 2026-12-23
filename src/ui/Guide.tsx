@@ -16,14 +16,12 @@ const READING = [
 ] as const;
 
 const ENDINGS = [
-  [`Under ${commits(SUPERNOVA_MASS)}`, 'White dwarf', 'request/request', false],
+  [`Under ${commits(SUPERNOVA_MASS)}`, 'White dwarf', 'request/request'],
   [
     `${commits(SUPERNOVA_MASS)} to ${commits(BLACK_HOLE_MASS)}`,
     'Supernova, then a pulsar',
     'atom/atom',
-    false,
   ],
-  [`${commits(BLACK_HOLE_MASS)} or more`, 'Supernova, then a black hole', 'torvalds/linux', true],
 ] as const;
 
 /** The rules of this universe, for people who will never open the README. */
@@ -62,21 +60,31 @@ export function Guide() {
           remains depends on its mass, so on its number of commits.
         </p>
         <dl>
-          {ENDINGS.map(([range, ending, repo, stop]) => (
+          {ENDINGS.map(([range, ending, repo]) => (
             <div key={repo}>
               <dt>{range} commits</dt>
               <dd>
-                {ending}.{' '}
-                <a href={`?repo=${repo}${stop ? '&stop' : ''}`}>
-                  {stop ? 'See what Linux would become' : `See ${repo.split('/')[1]}`}
-                </a>
+                {ending}. <a href={`?repo=${repo}`}>See {repo.split('/')[1]}</a>
               </dd>
             </div>
           ))}
         </dl>
         <p>
-          Linux is not a black hole today because people still work on it every week. Press{' '}
-          <strong>Stop all commits</strong> beside any living star to see its ending.
+          Press <strong>Stop all commits</strong> beside any living star to see its ending.
+        </p>
+
+        <h3>Black holes</h3>
+        <p>
+          The biggest projects do not wait for the end. At {commits(BLACK_HOLE_MASS)} commits a star
+          is too heavy to hold itself up: it explodes while people still work on it, and becomes a
+          black hole. Every new commit falls in and makes it grow, with no limit. The biggest ones
+          even swallow this page while you watch.{' '}
+          <a href="?repo=torvalds/linux">See how big Linux is</a>
+        </p>
+        <p>
+          The gas around it shines with the pace of the project. If commits stop, the light goes out
+          and only a dark hole remains.{' '}
+          <a href="?repo=torvalds/linux&stop">See Linux without commits</a>
         </p>
 
         <h3>The bar under the star</h3>

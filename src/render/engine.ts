@@ -29,7 +29,7 @@ import {
   flareAt,
   flashAt,
   gasAt,
-  HOLE_RADIUS,
+  holeRadius,
   type Rgb,
   starCentre,
 } from './direction.ts';
@@ -228,19 +228,16 @@ export class Engine {
     this.#star.update(state, radius, flareAt(life, state), clock, this.#camera);
     this.#planets.update(state, clock, this.hovered, this.#camera.position);
     this.#blast.update(blastAt(life, state));
-    this.#hole.update(
-      HOLE_RADIUS,
-      state.remnant === 'black-hole' ? smoothstep(1.2, 5, state.ejecta) : 0,
-      clock,
-    );
+    const hole = state.remnant === 'black-hole' ? holeRadius(state) : 0;
+    this.#hole.update(hole, hole ? smoothstep(1.2, 5, state.ejecta) : 0, state.accretion, clock);
     this.#pulsar.update(
       state.remnant === 'neutron-star' ? smoothstep(1.5, 6, state.ejecta) : 0,
       clock,
     );
     // Nothing must show through the star, nor through the shadow of the hole.
-    const body = state.remnant === 'black-hole' ? HOLE_RADIUS * 2.55 : radius;
+    const body = hole ? hole * 2.55 : radius;
     this.#solid = state.ignition > 0.35 ? body : 0;
-    this.#veil = state.remnant === 'black-hole' ? HOLE_RADIUS * VEIL : this.#solid;
+    this.#veil = hole ? hole * VEIL : this.#solid;
     this.#gas.update(gasAt(state, this.#tint), this.#solid, this.#seed, clock);
     if (this.#quality.observe(delta, this.#gas.layer.visible)) this.#applyRatio();
     this.#bloom.intensity = BLOOM + flash * 6;
