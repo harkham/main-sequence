@@ -1,26 +1,17 @@
 import {
   BackSide,
-  BufferAttribute,
-  BufferGeometry,
   Color,
-  CustomBlending,
   type Data3DTexture,
-  HalfFloatType,
   Mesh,
-  OneFactor,
-  OneMinusSrcAlphaFactor,
   type PerspectiveCamera,
   Scene,
   ShaderMaterial,
   SphereGeometry,
   type WebGLRenderer,
-  WebGLRenderTarget,
 } from 'three';
 import type { GasProfile } from './direction.ts';
 import { NOISE_GLSL } from './noise.ts';
-
-/** Rays for each pixel of the page. Gas is soft, sharp screens need no more. */
-const RAYS = 0.5;
+import { PREMULTIPLIED, SoftLayer } from './soft-layer.ts';
 
 const vertex = /* glsl */ `
 varying vec3 vWorld;
@@ -106,22 +97,6 @@ void main() {
   gl_FragColor = vec4(light, 1.0 - through);
 }`;
 
-const layerVertex = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = position.xy * 0.5 + 0.5;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}`;
-/** Four taps between the texels: enough to average the dither pattern away. */
-const layerFragment = /* glsl */ `
-uniform sampler2D uImage;
-varying vec2 vUv;
-void main() {
-  vec2 d = 0.75 / vec2(textureSize(uImage, 0));
-  gl_FragColor = 0.25 * (texture2D(uImage, vUv + d) + texture2D(uImage, vUv - d)
-    + texture2D(uImage, vUv + vec2(d.x, -d.y)) + texture2D(uImage, vUv + vec2(-d.x, d.y)));
-}`;
-
 const NUMBERS = [
   'uTime',
   'uFrame',
@@ -143,10 +118,10 @@ type Numbers = Record<(typeof NUMBERS)[number], { value: number }>;
 
 /** Rendered on its own at a lower resolution, then laid over the scene by `layer`. */
 export class Gas {
-  readonly layer: Mesh<BufferGeometry, ShaderMaterial>;
+  readonly #soft = new SoftLayer(4);
+  readonly layer = this.#soft.mesh;
   readonly #scene = new Scene();
   readonly #ball: Mesh<SphereGeometry, ShaderMaterial>;
-  readonly #target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
   readonly #numbers: Numbers;
   readonly #colors = {
     uInner: { value: new Color() },
@@ -157,18 +132,10 @@ export class Gas {
 
   constructor(noise: Data3DTexture, steps: number) {
     this.#numbers = Object.fromEntries(NUMBERS.map((name) => [name, { value: 0 }])) as Numbers;
-    const premultiplied = {
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      blending: CustomBlending,
-      blendSrc: OneFactor,
-      blendDst: OneMinusSrcAlphaFactor,
-    };
     this.#ball = new Mesh(
       new SphereGeometry(1, 48, 32),
       new ShaderMaterial({
-        ...premultiplied,
+        ...PREMULTIPLIED,
         vertexShader: vertex,
         fragmentShader: fragment,
         defines: { STEPS: steps },
@@ -178,32 +145,11 @@ export class Gas {
     );
     this.#ball.frustumCulled = false;
     this.#scene.add(this.#ball);
-
-    // One triangle that covers the screen.
-    const triangle = new BufferGeometry();
-    triangle.setAttribute(
-      'position',
-      new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3),
-    );
-    this.layer = new Mesh(
-      triangle,
-      new ShaderMaterial({
-        ...premultiplied,
-        vertexShader: layerVertex,
-        fragmentShader: layerFragment,
-        uniforms: { uImage: { value: this.#target.texture } },
-      }),
-    );
-    this.layer.renderOrder = 4;
-    this.layer.frustumCulled = false;
   }
 
   /** Size of the page, in CSS pixels. */
   setSize(width: number, height: number) {
-    this.#target.setSize(
-      Math.max(1, Math.round(width * RAYS)),
-      Math.max(1, Math.round(height * RAYS)),
-    );
+    this.#soft.setSize(width, height);
   }
 
   update(profile: GasProfile | null, starRadius: number, seed: number, clock: number) {
@@ -234,20 +180,12 @@ export class Gas {
   /** Must run before the main scene is drawn. */
   render(renderer: WebGLRenderer, camera: PerspectiveCamera) {
     if (!this.layer.visible) return;
-    const alpha = renderer.getClearAlpha();
-    renderer.setRenderTarget(this.#target);
-    renderer.setClearAlpha(0);
-    renderer.clear();
-    renderer.render(this.#scene, camera);
-    renderer.setClearAlpha(alpha);
-    renderer.setRenderTarget(null);
+    this.#soft.render(renderer, this.#scene, camera);
   }
 
   dispose() {
     this.#ball.geometry.dispose();
     this.#ball.material.dispose();
-    this.layer.geometry.dispose();
-    this.layer.material.dispose();
-    this.#target.dispose();
+    this.#soft.dispose();
   }
 }

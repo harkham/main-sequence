@@ -9,8 +9,8 @@ import {
 import { dateOfWeek, formatMonth } from '../core/format.ts';
 import { BIRTH, BURN, hasEpilogue } from '../core/life.ts';
 import { stageName } from '../core/narrative.ts';
-import { toCss } from '../core/physics.ts';
-import { spectrum, yearTicks } from '../core/spectrum.ts';
+import { yearTicks } from '../core/spectrum.ts';
+import { Spectrum } from './Spectrum.tsx';
 import { useStore } from './store.ts';
 
 /** Room to keep for a year, and for the label of the epilogue, in pixels. */
@@ -24,30 +24,7 @@ export function Timeline() {
   const toggle = useStore((s) => s.toggle);
   const seek = useStore((s) => s.seek);
   const band = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(0);
-
-  useEffect(() => {
-    const element = band.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const context = canvas.current?.getContext('2d');
-    if (!canvas.current || !context || !life || width === 0) return;
-    const columns = Math.round(width * Math.min(2, window.devicePixelRatio));
-    canvas.current.width = columns;
-    canvas.current.height = 1;
-    const colors = spectrum(life, columns);
-    for (let x = 0; x < columns; x++) {
-      const i = x * 3;
-      context.fillStyle = toCss([colors[i] ?? 0, colors[i + 1] ?? 0, colors[i + 2] ?? 0]);
-      context.fillRect(x, 0, 1, 1);
-    }
-  }, [life, width]);
 
   // The playhead moves on every frame, so it bypasses React.
   useEffect(() => {
@@ -129,7 +106,7 @@ export function Timeline() {
           }}
           onPointerMove={(event) => event.buttons === 1 && scrub(event)}
         >
-          <canvas ref={canvas} />
+          <Spectrum life={life} onWidth={setWidth} />
           <div className="unseen" />
           <div className="playhead" />
         </div>
