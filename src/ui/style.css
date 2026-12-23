@@ -266,10 +266,6 @@ main {
   color: var(--ink-soft);
 }
 
-.intro .example-profile {
-  color: var(--starlight);
-  font-weight: 650;
-}
 .play-profile {
   margin-top: 12px;
   font-size: 0.92rem;

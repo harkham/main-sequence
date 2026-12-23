@@ -75,7 +75,7 @@ test('cancels the worker, keeps the query, and lets the visitor choose a differe
   await expect(dialog).toBeHidden();
   await expect(field(page)).toHaveValue('someone/something');
   await expect(field(page)).toBeFocused();
-  await button(page, 'atom/atom').click();
+  await button(page, 'atom').click();
   await expect(heading(page)).toHaveText('atom');
 });
 
@@ -321,9 +321,7 @@ test('plays the recorded account and flies into Main Sequence with no API calls'
     return r.abort();
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('./');
-  await button(page, '▶ @harkham').click();
-  await expect(page).toHaveURL(/profile=harkham&demo$/);
+  await page.goto('./?profile=harkham&demo');
   await expect(page.locator('.recap')).toContainText('6 GitHub stars across 9 public repositories');
   await button(page, 'Explore galaxy').click();
   await expect(page).toHaveURL(/galaxy=harkham&demo$/);
