@@ -616,6 +616,87 @@ main {
   font-size: 1rem;
 }
 
+/* Guide */
+
+.guide {
+  width: min(100vw, 760px);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: 24px var(--gutter) 48px;
+  border: 0;
+  background: #0b0d13;
+  color: var(--ink-soft);
+  overscroll-behavior: contain;
+  /* The navigation around it never wraps. */
+  white-space: normal;
+}
+
+.guide::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+
+.guide header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  margin-bottom: 14px;
+}
+
+.guide h2 {
+  color: var(--ink);
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.guide h3 {
+  margin: 34px 0 8px;
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.guide p {
+  max-width: 62ch;
+}
+
+.guide dl {
+  margin: 12px 0;
+}
+
+.guide dl > div {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 2px 24px;
+  padding: 10px 0;
+  border-top: 1px solid var(--veil);
+}
+
+.guide dt,
+.guide strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.guide a {
+  color: var(--starlight);
+}
+
+@media (max-width: 640px) {
+  .guide dl > div {
+    grid-template-columns: 1fr;
+  }
+
+  /* No room beside the actions of a star. The home page has it. */
+  .app:not([data-view="intro"]) .open-guide {
+    display: none;
+  }
+}
+
 /* Atlas */
 
 .atlas {

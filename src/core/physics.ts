@@ -8,7 +8,7 @@ export const SUN_RADIUS_KM = 695_700;
 /** Below 8 solar masses a star dies quietly; above, its core collapses. */
 export const SUPERNOVA_MASS = 8;
 /** Above roughly 20 solar masses nothing stops the collapse. */
-const BLACK_HOLE_MASS = 20;
+export const BLACK_HOLE_MASS = 20;
 
 export const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;

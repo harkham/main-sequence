@@ -5,6 +5,7 @@ import { joinPath } from '../github/explore.ts';
 import { COMMIT, SOURCE, VERSION } from '../version.ts';
 import { Atlas } from './Atlas.tsx';
 import { Explorer } from './Explorer.tsx';
+import { Guide } from './Guide.tsx';
 import { Intro } from './Intro.tsx';
 import { Panel, ShareButtons } from './Panel.tsx';
 import { ProfileStory } from './ProfileStory.tsx';
@@ -48,7 +49,7 @@ export function App() {
       const target = event.target as HTMLElement;
       const { atlasOpen, intro, toggle, exploration, pending, flight } = useStore.getState();
       if (event.key !== ' ' || atlasOpen || intro || exploration || pending || flight) return;
-      if (target.closest('input, button, a')) return;
+      if (target.closest('input, button, a, dialog')) return;
       event.preventDefault();
       toggle();
     };
@@ -71,6 +72,7 @@ export function App() {
         {!intro && <Search />}
         <nav>
           {!intro && <ShareButtons />}
+          <Guide />
           <button type="button" onClick={() => setAtlasOpen(true)}>
             Atlas
           </button>

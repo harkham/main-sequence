@@ -131,6 +131,24 @@ test('imagines the end of a living repository, then undoes it', async ({ page })
   await expect(page.getByRole('button', { name: 'Stop all commits' })).toBeVisible();
 });
 
+test('explains the rules, and leads to the black hole of Linux', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'How it works' }).click();
+  const guide = page.getByRole('dialog', { name: 'How it works' });
+  await expect(guide).toContainText('40,000 or more commits');
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    expect(await guide.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  }
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(guide).toBeHidden();
+  await page.getByRole('button', { name: 'How it works' }).click();
+  await guide.getByRole('link', { name: 'See what Linux would become' }).click();
+  await expect(name(page)).toHaveText('linux');
+  await expect(page).toHaveURL(/repo=torvalds\/linux&stop$/);
+});
+
 test('compares stars in the atlas', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Atlas' }).click();

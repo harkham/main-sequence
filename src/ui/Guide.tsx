@@ -1,0 +1,109 @@
+import { useRef } from 'react';
+import { BLACK_HOLE_MASS, commitsFromMass, SUPERNOVA_MASS } from '../core/physics.ts';
+import { SOURCE } from '../version.ts';
+
+const commits = (mass: number) => Math.round(commitsFromMass(mass)).toLocaleString('en-US');
+
+const READING = [
+  ['All the commits', 'Its mass. A hundred commits weigh as much as our Sun.'],
+  [
+    'The pace of commits',
+    'Its fuel. At the best pace of the project, the star is hot and compact. When commits slow down, it cools and swells into a red giant.',
+  ],
+  ['The nine busiest people', 'Its planets, in order of arrival.'],
+  ['30% of the code deleted in a week', 'A nova, a sudden flash.'],
+  ['The main language', 'The colour of the cloud it is born in.'],
+] as const;
+
+const ENDINGS = [
+  [`Under ${commits(SUPERNOVA_MASS)}`, 'White dwarf', 'request/request', false],
+  [
+    `${commits(SUPERNOVA_MASS)} to ${commits(BLACK_HOLE_MASS)}`,
+    'Supernova, then a pulsar',
+    'atom/atom',
+    false,
+  ],
+  [`${commits(BLACK_HOLE_MASS)} or more`, 'Supernova, then a black hole', 'torvalds/linux', true],
+] as const;
+
+/** The rules of this universe, for people who will never open the README. */
+export function Guide() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button type="button" className="open-guide" onClick={() => dialog.current?.showModal()}>
+        How it works
+      </button>
+      <dialog className="guide" ref={dialog} aria-labelledby="guide">
+        <header>
+          <h2 id="guide">How it works</h2>
+          <button type="button" className="quiet" onClick={() => dialog.current?.close()}>
+            Close
+          </button>
+        </header>
+        <p>
+          Every public GitHub repository is a star, and its commits are the fuel. The site reads the
+          real history of the project, week by week, and replays it as the life of a star.
+        </p>
+
+        <h3>What you are looking at</h3>
+        <dl>
+          {READING.map(([cause, effect]) => (
+            <div key={cause}>
+              <dt>{cause}</dt>
+              <dd>{effect}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <h3>How a star dies</h3>
+        <p>
+          A star dies when its repository is archived, or after a year without a commit. What
+          remains depends on its mass, so on its number of commits.
+        </p>
+        <dl>
+          {ENDINGS.map(([range, ending, repo, stop]) => (
+            <div key={repo}>
+              <dt>{range} commits</dt>
+              <dd>
+                {ending}.{' '}
+                <a href={`?repo=${repo}${stop ? '&stop' : ''}`}>
+                  {stop ? 'See what Linux would become' : `See ${repo.split('/')[1]}`}
+                </a>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p>
+          Linux is not a black hole today because people still work on it every week. Press{' '}
+          <strong>Stop all commits</strong> beside any living star to see its ending.
+        </p>
+
+        <h3>The bar under the star</h3>
+        <p>
+          It is the whole life of the project, with one line for each week. Drag it to travel in
+          time. Playback speeds up when nothing changes, and slows down before the next event.
+        </p>
+
+        <h3>What is real</h3>
+        <p>
+          The rule that turns commits into mass is invented. From there, temperature, size, colour
+          and brightness follow simplified laws of real stars, and the light around a black hole
+          follows curved space.
+        </p>
+
+        <h3>Where the data comes from</h3>
+        <p>
+          Your browser asks GitHub directly, for public repositories only. GitHub allows about 60
+          requests an hour for each connection, so you may have to wait after exploring a lot. The
+          famous stars on the home page are recorded and always work.
+        </p>
+        {SOURCE && (
+          <p>
+            <a href={SOURCE}>Read the source code</a>
+          </p>
+        )}
+      </dialog>
+    </>
+  );
+}
