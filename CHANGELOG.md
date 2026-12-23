@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/harkham/main-sequence/compare/v0.5.0...v0.6.0) (2026-12-23)
+
+
+### Features
+
+* turn the biggest projects into black holes that keep growing ([b28a181](https://github.com/harkham/main-sequence/commit/b28a181330ab9916d5080ab7d2d15688a6d68270))
+
 ## [0.5.0](https://github.com/harkham/main-sequence/compare/v0.4.0...v0.5.0) (2026-12-23)
 
 
