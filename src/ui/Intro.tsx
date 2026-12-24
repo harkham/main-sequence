@@ -1,3 +1,4 @@
+import { Collider } from './Pair.tsx';
 import { Search } from './Search.tsx';
 import { useStore } from './store.ts';
 
@@ -12,19 +13,17 @@ export function Intro() {
       <div className="features">
         <button type="button" onClick={() => void observe('torvalds/linux')}>
           <i className="mini-hole" aria-hidden="true" />
-          <strong>Linux</strong>Watch a black hole eat this website.
+          <span>
+            <strong>Linux</strong>Watch a black hole eat this website.
+          </span>
         </button>
         <button type="button" onClick={() => void observe('atom/atom')}>
           <i className="mini-nova" aria-hidden="true" />
-          <strong>Atom</strong>Witness the death of a star.
+          <span>
+            <strong>Atom</strong>Witness the death of a star.
+          </span>
         </button>
-        <button
-          type="button"
-          onClick={() => void observe('react/react', { compareWith: 'sveltejs/svelte' })}
-        >
-          <i className="mini-binary" aria-hidden="true" />
-          <strong>React × Svelte</strong>Send two stars on a collision course.
-        </button>
+        <Collider />
       </div>
       {atlas.length > 0 && (
         <nav aria-label="Famous stars">

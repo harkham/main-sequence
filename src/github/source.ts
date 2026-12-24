@@ -1,6 +1,6 @@
 import type { History } from '../core/types.ts';
 import { type AtlasEntry, findEntry, slugOf } from './atlas.ts';
-import { ObservationError } from './client.ts';
+import { githubRequest, ObservationError, parseRepo } from './client.ts';
 import { demo, demoStar } from './demo.ts';
 import {
   type Directory,
@@ -12,6 +12,8 @@ import {
 } from './explore.ts';
 import type { IngestJob, IngestMessage } from './ingest.worker.ts';
 import { Preloader } from './preload.ts';
+import { quotaInfo } from './quota.ts';
+import { type Found, type Known, matches, NOTHING_FOUND, searchTerms, suggest } from './suggest.ts';
 
 const previews = new Preloader();
 
@@ -293,4 +295,92 @@ function writeCache(repo: string, history: History, prefix = CACHE_PREFIX) {
   } catch {
     // Nothing to do: the next visit will ask GitHub again.
   }
+}
+
+/** Repositories that can be suggested without asking GitHub: the last ones opened,
+ * the recorded stars, then the account that was visited. */
+export async function loadKnown(): Promise<Known[]> {
+  const recorded = (await loadAtlas()).map(({ repo, formerly, stage }) => ({
+    repo,
+    formerly,
+    note: stage,
+  }));
+  return [...recentRepos(), ...recorded, ...(galaxy?.items ?? [])];
+}
+
+/** Reads the few fields it needs: a whole history would be slow to parse. */
+function recentRepos(): Known[] {
+  try {
+    return Object.keys(localStorage)
+      .filter((key) => key.startsWith(CACHE_PREFIX))
+      .map((key) => {
+        const text = localStorage.getItem(key) ?? '';
+        return {
+          repo: /"repo":"([^"]+)"/.exec(text)?.[1] ?? '',
+          stars: Number(/"stars":(\d+)/.exec(text)?.[1] ?? 0),
+          at: Number(/"fetchedAt":(\d+)/.exec(text)?.[1] ?? 0),
+        };
+      })
+      .filter(({ repo }) => repo)
+      .sort((a, b) => b.at - a.at);
+  } catch {
+    return [];
+  }
+}
+
+/** The search has its own quota, ten requests a minute, apart from the one for the stars. */
+let searchPaused = 0;
+const searches = new Map<string, Found>();
+
+/** What GitHub finds. Never fails: without an answer, the known repositories are still there. */
+export async function searchGitHub(
+  query: string,
+  accounts: boolean,
+  signal: AbortSignal,
+): Promise<Found> {
+  const terms = searchTerms(query);
+  if (!terms || savesData()) return NOTHING_FOUND;
+  const key = `${accounts}:${terms}`;
+  const cached = searches.get(key);
+  if (cached) return cached;
+  if (Date.now() < searchPaused) return NOTHING_FOUND;
+  const ask = async <T>(path: string): Promise<T[]> => {
+    const response = await githubRequest(`/search/${path}`, query, {
+      signal,
+      onHeaders: (headers) => {
+        const { remaining, reset, retryAt } = quotaInfo(headers);
+        if (remaining === 0 || retryAt) searchPaused = Math.max(retryAt, reset || 0);
+      },
+    });
+    return ((await response.json()) as { items?: T[] }).items ?? [];
+  };
+  const q = encodeURIComponent(terms);
+  const [repos, owners] = await Promise.allSettled([
+    ask<{ full_name: string; stargazers_count: number }>(
+      `repositories?q=${q}&sort=stars&per_page=8`,
+    ),
+    accounts && !query.includes('/')
+      ? ask<{ login: string }>(`users?q=${encodeURIComponent(query.trim())}&per_page=4`)
+      : [],
+  ]);
+  const found: Found = {
+    repos:
+      repos.status === 'fulfilled'
+        ? repos.value.map((r) => ({ repo: r.full_name, stars: r.stargazers_count }))
+        : [],
+    owners: owners.status === 'fulfilled' ? owners.value.map(({ login }) => login) : [],
+  };
+  if (repos.status === 'fulfilled' && owners.status === 'fulfilled') searches.set(key, found);
+  return found;
+}
+
+/** The repository someone means: an address, or the first suggestion for a few words. */
+export async function resolveRepo(input: string, signal: AbortSignal): Promise<string | null> {
+  const exact = parseRepo(input);
+  if (exact || !input.trim()) return exact;
+  const known = await loadKnown();
+  const near = matches(input, known).close[0];
+  if (near) return near.repo;
+  const found = await searchGitHub(input, false, signal);
+  return suggest(input, known, found)[0]?.value ?? null;
 }

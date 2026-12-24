@@ -24,6 +24,16 @@ export async function mockGitHub(page: Page) {
     '/commits': [{}],
     '/stats/contributors': [{ total: 480, author: { login: 'ada' }, weeks }],
   };
+  await page.route('https://api.github.com/search/**', async (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    const some = searchParams.get('q')?.startsWith('some');
+    const items = !some
+      ? []
+      : pathname.endsWith('users')
+        ? [{ login: 'someone' }]
+        : [{ full_name: 'someone/something', stargazers_count: 1200 }];
+    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { items } });
+  });
   await page.route('https://api.github.com/repos/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     const [, repo = '', path = ''] = /^\/repos\/([^/]+\/[^/]+)(.*)$/.exec(pathname) ?? [];

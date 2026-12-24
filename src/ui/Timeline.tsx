@@ -17,14 +17,57 @@ import { useStore } from './store.ts';
 const YEAR_WIDTH = 48;
 const AFTER_WIDTH = 148;
 
-export function Timeline() {
-  const life = useStore((s) => s.life);
-  const star = useStore((s) => s.star);
+/** Moves the story with the keys of a slider. */
+export function seekByKey(event: Pick<KeyboardEvent, 'key' | 'preventDefault'>) {
+  const { life, time, seek } = useStore.getState();
+  if (!life) return;
+  const steps: Record<string, number> = {
+    ArrowLeft: time - 0.5,
+    ArrowDown: time - 0.5,
+    ArrowRight: time + 0.5,
+    ArrowUp: time + 0.5,
+    PageDown: time - 4,
+    PageUp: time + 4,
+    Home: 0,
+    End: life.duration,
+  };
+  const target = steps[event.key];
+  if (target === undefined) return;
+  event.preventDefault();
+  seek(target);
+}
+
+export function PlayButton() {
   const playing = useStore((s) => s.playing);
   const toggle = useStore((s) => s.toggle);
+  const ended = useStore((s) => !!s.life && !!s.star && s.star.time >= s.life.duration);
+  const label = playing ? 'Pause' : ended ? 'Play again' : 'Play';
+  return (
+    <button type="button" className="play" onClick={toggle} aria-label={label} title={label}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {playing ? (
+          <path d="M8 5.5v13M16 5.5v13" stroke="currentColor" strokeWidth="4" />
+        ) : ended ? (
+          <path
+            d="M17.6 7.2A7.4 7.4 0 1 0 19.4 12M18.6 3v5h-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+          />
+        ) : (
+          <path d="M8 4.8v14.4L19.5 12z" fill="currentColor" />
+        )}
+      </svg>
+    </button>
+  );
+}
+
+/** The life of the star as a band of light, to move through it. */
+export function Scrubber({ onWidth }: { onWidth?: (width: number) => void }) {
+  const life = useStore((s) => s.life);
+  const star = useStore((s) => s.star);
   const seek = useStore((s) => s.seek);
   const band = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
 
   // The playhead moves on every frame, so it bypasses React.
   useEffect(() => {
@@ -42,23 +85,39 @@ export function Timeline() {
     const box = event.currentTarget.getBoundingClientRect();
     seek(((event.clientX - box.left) / box.width) * life.duration);
   };
-  const onKeyDown = (event: KeyboardEvent) => {
-    const { time } = useStore.getState();
-    const steps: Record<string, number> = {
-      ArrowLeft: time - 0.5,
-      ArrowDown: time - 0.5,
-      ArrowRight: time + 0.5,
-      ArrowUp: time + 0.5,
-      PageDown: time - 4,
-      PageUp: time + 4,
-      Home: 0,
-      End: life.duration,
-    };
-    const target = steps[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    seek(target);
-  };
+  const date = formatMonth(dateOfWeek(life.history.startWeek, star.week));
+  return (
+    <div
+      className="band"
+      ref={band}
+      role="slider"
+      tabIndex={0}
+      aria-label="Moment in the life of the star"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(life.duration)}
+      aria-valuenow={Math.round(star.time)}
+      aria-valuetext={`${date}, ${stageName(life, star)}`}
+      onKeyDown={seekByKey}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        scrub(event);
+      }}
+      onPointerMove={(event) => event.buttons === 1 && scrub(event)}
+    >
+      <Spectrum life={life} onWidth={onWidth} />
+      <div className="unseen" />
+      <div className="playhead" />
+    </div>
+  );
+}
+
+export function Timeline() {
+  const life = useStore((s) => s.life);
+  const star = useStore((s) => s.star);
+  const seek = useStore((s) => s.seek);
+  const [width, setWidth] = useState(0);
+
+  if (!life || !star) return null;
 
   const percent = (at: number) => `${(at / life.duration) * 100}%`;
   // What follows the last commit has its own label, kept inside narrow screens.
@@ -66,50 +125,12 @@ export function Timeline() {
   const years = yearTicks(life, Math.max(2, Math.floor(width / 90))).filter(
     (tick) => !hasEpilogue(life) || (tick.at / life.duration) * width < after - YEAR_WIDTH,
   );
-  const date = formatMonth(dateOfWeek(life.history.startWeek, star.week));
-  const ended = star.time >= life.duration;
-  const label = playing ? 'Pause' : ended ? 'Play again' : 'Play';
 
   return (
     <section className="timeline" aria-label="Timeline">
-      <button type="button" className="play" onClick={toggle} aria-label={label} title={label}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          {playing ? (
-            <path d="M8 5.5v13M16 5.5v13" stroke="currentColor" strokeWidth="4" />
-          ) : ended ? (
-            <path
-              d="M17.6 7.2A7.4 7.4 0 1 0 19.4 12M18.6 3v5h-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-            />
-          ) : (
-            <path d="M8 4.8v14.4L19.5 12z" fill="currentColor" />
-          )}
-        </svg>
-      </button>
+      <PlayButton />
       <div className="track">
-        <div
-          className="band"
-          ref={band}
-          role="slider"
-          tabIndex={0}
-          aria-label="Moment in the life of the star"
-          aria-valuemin={0}
-          aria-valuemax={Math.round(life.duration)}
-          aria-valuenow={Math.round(star.time)}
-          aria-valuetext={`${date}, ${stageName(life, star)}`}
-          onKeyDown={onKeyDown}
-          onPointerDown={(event) => {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            scrub(event);
-          }}
-          onPointerMove={(event) => event.buttons === 1 && scrub(event)}
-        >
-          <Spectrum life={life} onWidth={setWidth} />
-          <div className="unseen" />
-          <div className="playhead" />
-        </div>
+        <Scrubber onWidth={setWidth} />
         <div className="events">
           {life.events.map((event) => (
             <button

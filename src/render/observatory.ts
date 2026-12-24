@@ -13,7 +13,8 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three';
-import type { Life, StarState } from '../core/life.ts';
+import { podium, portraitSize, RINGS, standAt } from '../core/carousel.ts';
+import type { StarState } from '../core/life.ts';
 import { clamp, lerp, smoothstep } from '../core/physics.ts';
 import { hash, random } from '../core/random.ts';
 import { gatherSeconds, scattered } from '../core/stargazers.ts';
@@ -74,7 +75,7 @@ void main(){
 }`;
 const worldFragment = `
 ${NOISE_GLSL}
-uniform float uSeed;
+uniform float uSeed, uGain;
 uniform vec3 uLand;
 varying vec3 vPoint;
 varying vec3 vNormal;
@@ -97,28 +98,31 @@ void main(){
  colour+=cloud*max(.025,sun);
  colour+=(1.-land)*pow(max(0.,dot(n,normalize(light+vec3(0.,0.,1.)))),75.);
  colour+=vec3(.21,.56,1.)*pow(1.-max(0.,n.z),3.)*(.25+smoothstep(-.4,.4,sun));
- gl_FragColor=vec4(colour,1.);
+ gl_FragColor=vec4(colour*uGain,1.);
 }`;
 
 class World {
   readonly group = new Group();
   readonly seed = { value: 0 };
   readonly land = { value: new Color() };
+  readonly gain = { value: 1 };
   readonly globe: Mesh<SphereGeometry, ShaderMaterial>;
   readonly rings = new Mesh(
-    new RingGeometry(1.25, 1.92, 192),
+    new RingGeometry(1.25, RINGS, 192),
     new ShaderMaterial({
       transparent: true,
       depthWrite: false,
       side: DoubleSide,
       blending: AdditiveBlending,
       vertexShader: worldVertex,
-      fragmentShader: `varying vec3 vPoint;
+      uniforms: { uGain: this.gain },
+      fragmentShader: `uniform float uGain;
+   varying vec3 vPoint;
    void main(){
     float r=length(vPoint);
     float bands=.3+.3*sin(105.*r)+.18*cos(407.*r)+.16*sin(24.*r);
     float gap=smoothstep(.014,.028,abs(r-1.6));
-    gl_FragColor=vec4(vec3(.87,.75,.56),max(0.,bands)*gap*smoothstep(1.25,1.39,r)*(1.-smoothstep(1.72,1.92,r)));
+    gl_FragColor=vec4(vec3(.87,.75,.56),max(0.,bands)*gap*smoothstep(1.25,1.39,r)*(1.-smoothstep(1.72,1.92,r))*uGain);
    }`,
     }),
   );
@@ -128,21 +132,27 @@ class World {
       new ShaderMaterial({
         vertexShader: worldVertex,
         fragmentShader: worldFragment,
-        uniforms: { uNoise: { value: noise }, uSeed: this.seed, uLand: this.land },
+        uniforms: {
+          uNoise: { value: noise },
+          uSeed: this.seed,
+          uLand: this.land,
+          uGain: this.gain,
+        },
       }),
     );
     this.group.add(this.globe, this.rings);
   }
-  draw(life: Life, p: Contributor, t: number) {
+  /** `size` is 1 for the busiest contributor. */
+  draw(p: Contributor, size: number, spin: number, light: number) {
+    this.gain.value = light;
     const next = random(hash(p.login));
     next();
     this.land.value.setHSL(next(), 0.54, 0.29);
     this.seed.value = next() * 100;
     this.rings.rotation.set(1.33, 0, 0);
-    this.group.rotation.z = next() * 0.85 - 0.4;
-    this.globe.rotation.y = t * 0.13;
-    const largest = Math.max(1, ...life.history.contributors.map((c) => c.commits));
-    this.group.scale.setScalar(0.68 + 0.32 * (p.commits / largest) ** 0.4);
+    this.group.rotateZ(next() * 0.85 - 0.4);
+    this.globe.rotation.y = spin;
+    this.group.scale.setScalar(size);
   }
   dispose() {
     for (const mesh of [this.globe, this.rings]) {
@@ -151,6 +161,9 @@ class World {
     }
   }
 }
+
+/** As many as can be in sight at once, on the way from one to the next. */
+const WORLDS = 4;
 
 /** Height of the camera above the orbit, in radians. */
 const ABOVE = 0.583;
@@ -168,7 +181,7 @@ export class Observatory {
   readonly #b: StarBody;
   /** The GitHub stars of each repository. The first one also draws those of the result. */
   readonly #swarms: readonly [Swarm, Swarm];
-  readonly #world: World;
+  readonly #worlds: readonly World[];
   readonly #lens: Lens;
   readonly #fireball: Fireball;
   readonly #streaks = new Streaks();
@@ -189,7 +202,7 @@ export class Observatory {
     this.#a = new StarBody(noise);
     this.#b = new StarBody(noise);
     this.#swarms = [new Swarm(noise), new Swarm(noise)];
-    this.#world = new World(noise);
+    this.#worlds = Array.from({ length: WORLDS }, () => new World(noise));
     this.#lens = new Lens(noise, sky, small ? 90 : 120, SKY_GAIN);
     this.#fireball = new Fireball(noise, small ? 44 : 64);
     this.#wave = new Wave(noise);
@@ -201,7 +214,7 @@ export class Observatory {
       this.#a.group,
       this.#b.group,
       ...this.#swarms.map(({ group }) => group),
-      this.#world.group,
+      ...this.#worlds.map(({ group }) => group),
       this.#fireball.layer,
       this.#streaks.mesh,
       this.#wave.mesh,
@@ -230,16 +243,7 @@ export class Observatory {
     this.#fireball.render(renderer, this.camera);
   }
 
-  draw(
-    view: SpecialView,
-    life: Life,
-    w: number,
-    h: number,
-    clock: number,
-    ratio: number,
-    reduced: boolean,
-  ) {
-    const planet = view.kind === 'planet';
+  draw(view: SpecialView, w: number, h: number, clock: number, ratio: number, reduced: boolean) {
     for (const item of [
       this.#lens.mesh,
       this.#a.group,
@@ -253,15 +257,40 @@ export class Observatory {
       this.#pulsar.group,
     ])
       item.visible = false;
-    this.#world.group.visible = planet;
+    for (const { group } of this.#worlds) group.visible = false;
     this.flash = 0;
-    if (!planet) {
-      this.#pair(view, life, w, h, ratio, reduced);
-      return;
+    if (view.kind === 'planets') this.#parade(view, w, h, clock, reduced);
+    else this.#pair(view, w, h, ratio, reduced);
+  }
+
+  /** The contributors go by in front of the camera, which turns a little to follow them. */
+  #parade(
+    { people, position, age }: Extract<SpecialView, { kind: 'planets' }>,
+    w: number,
+    h: number,
+    clock: number,
+    reduced: boolean,
+  ) {
+    const { camera } = this;
+    this.#aim(w, h, reduced ? 0 : -0.07 * position, 0, 1, 0);
+    // At this distance, the largest planet has the radius of the podium.
+    const unit = podium(w, h).radius;
+    const distance = h / 2 / Math.tan((camera.fov * Math.PI) / 360) / unit;
+    const approach = 2.6 * distance * (1 - smoothstep(0, 1.9, age));
+    const most = Math.max(1, ...people.map((c) => c.commits));
+    for (const [index, person] of people.entries()) {
+      const turn = index - position;
+      const { x, y, away, light } = standAt(turn, w, h);
+      const world = this.#worlds[index % WORLDS];
+      if (!world || light <= 0) continue;
+      const { group } = world;
+      group.visible = true;
+      group.position.set(((x - w / 2) / unit) * away, ((h / 2 - y) / unit) * away, 0);
+      group.position.z = -distance * away - approach;
+      camera.localToWorld(group.position);
+      group.quaternion.copy(camera.quaternion);
+      world.draw(person, portraitSize(person.commits, most), clock * 0.13 + 0.8 * turn, light);
     }
-    const tall = Math.max(1, h / w);
-    this.#aim(w, h, 0, 0, (5.4 + 14 * (1 - smoothstep(0, 1.9, view.age))) * tall, 0.07);
-    this.#world.draw(life, view.person, clock);
   }
 
   #aim(w: number, h: number, yaw: number, above: number, range: number, shift: number) {
@@ -276,7 +305,6 @@ export class Observatory {
 
   #pair(
     view: Extract<SpecialView, { kind: 'binary' }>,
-    life: Life,
     w: number,
     h: number,
     ratio: number,
@@ -286,7 +314,7 @@ export class Observatory {
       states: [a, b],
       seconds,
       collision,
-      other,
+      repos,
     } = view;
     const time = collision ?? 0;
     const { end, body } = collisionResult(a, b);
@@ -298,7 +326,7 @@ export class Observatory {
     const core = end === 'Core collapse';
     /** The first body is the hole, when only one of them is. */
     const leads = a.remnant === 'black-hole';
-    const seed = hash(life.history.repo + other) % 100;
+    const seed = hash(repos.join('')) % 100;
     const clock = seconds + time;
 
     // A slow turn around the pair, low over the orbit when they meet.
@@ -348,11 +376,20 @@ export class Observatory {
     view.orbit = { separation, sides: [side(first), side(second)] };
     if (gravity) this.#merge(a, b, body, time, clock, separation, plunge);
     else if (torn)
-      this.#tear(leads ? a : b, leads ? b : a, body, time, clock, torn, leads, other, life);
-    else if (age < 0) this.#touch(a, b, time, clock, now, touch, peak, life, view);
+      this.#tear(
+        leads ? a : b,
+        leads ? b : a,
+        body,
+        time,
+        clock,
+        torn,
+        leads,
+        repos[leads ? 1 : 0],
+      );
+    else if (age < 0) this.#touch(a, b, time, clock, now, touch, peak, repos);
     else this.#explode(end, body, age, clock, h, seed, yaw(time), angle);
 
-    this.#crowd([a, b], body, [life.history.stars, view.stars], collision, clock);
+    this.#crowd([a, b], body, view.stars, collision, clock);
     if (collision === null) {
       for (const [index, position] of [first, second].entries()) {
         const distance = this.camera.position.distanceTo(position);
@@ -442,8 +479,7 @@ export class Observatory {
     { angle, separation, left }: ReturnType<typeof inspiral>,
     touch: number,
     peak: number,
-    life: Life,
-    view: Extract<SpecialView, { kind: 'binary' }>,
+    repos: readonly [string, string],
   ) {
     const sizes = [extent(a), extent(b)] as const;
     const { weights, neck } = envelope(...sizes, separation);
@@ -457,7 +493,7 @@ export class Observatory {
       star.group.visible = true;
       star.group.position.copy(from[i]);
       star.group.updateMatrixWorld();
-      star.seed = (hash(i ? view.other : life.history.repo) % 1000) / 10;
+      star.seed = (hash(repos[i]) % 1000) / 10;
       const towards = this.#offset.copy(from[1 - i] as Vector3).sub(from[i]);
       const leads = (i === 0) === weights[0] >= weights[1];
       const part = mixed < 0.75 || neck < 1.2 ? 'half' : leads ? 'whole' : 'nothing';
@@ -528,8 +564,7 @@ export class Observatory {
     clock: number,
     now: ReturnType<typeof orbit>,
     leads: boolean,
-    other: string,
-    life: Life,
+    prey: string,
   ) {
     const age = Math.max(0, time - IMPACT);
     const at = leads ? this.#first : this.#second;
@@ -572,7 +607,7 @@ export class Observatory {
         stream: radius * (0.12 + 0.13 * rip),
         glow: 3.1 * pour * (0.75 + 0.25 * rip) * (1 - smoothstep(14.5, 17, time)),
         colors: starColors(star),
-        seed: (hash(leads ? other : life.history.repo) % 1000) / 10,
+        seed: (hash(prey) % 1000) / 10,
       },
       jet: 1.7 * smoothstep(8.2, 10, time) * (1 - 0.45 * smoothstep(12, 18, time)),
       bound: Math.max(14 * size + at.length(), path + 2.2 * radius, 3.6),
@@ -669,7 +704,7 @@ export class Observatory {
       this.#a,
       this.#b,
       ...this.#swarms,
-      this.#world,
+      ...this.#worlds,
       this.#lens,
       this.#fireball,
       this.#streaks,

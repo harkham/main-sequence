@@ -5,7 +5,7 @@ import { expect, type Page, test } from '@playwright/test';
 import manifest from '../package.json' with { type: 'json' };
 import { mockGitHub } from './github.ts';
 
-const field = (page: Page) => page.getByRole('textbox', { name: 'GitHub username or repository' });
+const field = (page: Page) => page.getByRole('combobox', { name: 'GitHub username or repository' });
 const slider = (page: Page) => page.getByRole('slider');
 const name = (page: Page) => page.getByRole('heading', { level: 1 });
 
@@ -36,6 +36,20 @@ test.describe('finding a star', () => {
       await expect(field(page)).toHaveValue(input);
       await expect(field(page)).toBeFocused();
     }
+  });
+
+  test('suggests accounts and repositories while typing', async ({ page }) => {
+    await page.goto('./');
+    await field(page).pressSequentially('someone');
+    const options = page.getByRole('option');
+    await expect(options).toHaveText([/@someone/, /someone\/something/]);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 740 });
+      await expect(options.last()).toBeInViewport({ ratio: 1 });
+    }
+    await options.last().click();
+    await expect(name(page)).toHaveText('something');
   });
 
   test('opens a famous star without the GitHub API', async ({ page }) => {
@@ -139,8 +153,6 @@ test.describe('the timeline', () => {
     const midway = await count.locator('strong').innerText();
     expect(midway).not.toBe('0');
     expect(midway).not.toBe('1,528,142');
-    await page.getByRole('button', { name: 'Cinema' }).click();
-    await expect(page.locator('.subtitles .commit-count strong')).toHaveText(midway);
   });
   test('counts the first grains as they fall in and unwinds them on rewind', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -160,7 +172,7 @@ test.describe('the timeline', () => {
     await bar.press('ArrowLeft');
     await expect(count).toHaveText('11');
   });
-  test('counts the GitHub stars as they arrive, on the page and in Cinema', async ({ page }) => {
+  test('counts the GitHub stars as they arrive', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./?repo=atom/atom');
     const bar = slider(page);
@@ -172,8 +184,6 @@ test.describe('the timeline', () => {
     await expect(shown).toBeVisible();
     const midway = await shown.locator('strong').innerText();
     expect(midway).not.toBe(total);
-    await page.getByRole('button', { name: 'Cinema' }).click();
-    await expect(page.locator('.subtitles .star-count strong')).toHaveText(midway);
   });
   test('shows the planets one by one, and leads to each of them', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -185,7 +195,7 @@ test.describe('the timeline', () => {
     await planets.first().hover();
     await expect(page.locator('.planets p')).toHaveText(label.replace(',', ''));
     await planets.first().click();
-    await expect(page.getByLabel('Contributor planet')).toHaveValue(label.split(',')[0] ?? '');
+    await expect(page.locator('.worlds li:not([inert]) h2')).toHaveText(label.split(',')[0] ?? '');
     await page.keyboard.press('Escape');
     await slider(page).press('Home');
     await expect(planets).toHaveCount(0);

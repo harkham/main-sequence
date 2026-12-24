@@ -6,7 +6,6 @@ import { stageName } from '../core/narrative.ts';
 import { FIRST_LIGHT } from '../core/physics.ts';
 import { FINISH, pairAt, project, projectionStart, summary, threshold } from '../core/studio.ts';
 import { slugOf } from '../github/atlas.ts';
-import { parseRepo } from '../github/client.ts';
 import { loadHistory } from '../github/source.ts';
 import type { ViewOptions } from '../render/view.ts';
 import { Cinema, download } from './Cinema.tsx';
@@ -14,8 +13,10 @@ import { CommitCount } from './CommitCount.tsx';
 import { Encounter } from './Encounter.tsx';
 import { GitHubStars } from './GitHubStars.tsx';
 import { Inspector } from './Inspector.tsx';
+import { type Names, PairFields, resolvePair } from './Pair.tsx';
 import { SoundButton } from './SoundButton.tsx';
 import { prefersReducedMotion, type Studio, type Tool, useStore } from './store.ts';
+import { Worlds } from './Worlds.tsx';
 
 const tools: Tool[] = ['Cinema', 'Compare', 'Planets', 'Future', 'Behind the scenes', 'Story'];
 export default function StudioPanel({ studio }: { studio: Studio }) {
@@ -36,31 +37,33 @@ export default function StudioPanel({ studio }: { studio: Studio }) {
   if (!life) return null;
   return (
     <dialog ref={ref} className="studio" aria-label="Repository studio" onCancel={() => open(null)}>
-      <header>
-        <nav aria-label="Studio tools">
-          {tools.map((t) => (
-            <button
-              type="button"
-              key={t}
-              aria-pressed={t === tool}
-              onClick={() => {
-                if (tool !== t) open(t);
-              }}
-            >
-              {t}
-            </button>
-          ))}
-        </nav>
-        <SoundButton />
-        <button type="button" className="leave" onClick={() => open(null)}>
-          Close
-        </button>
-      </header>
+      {tool !== 'Cinema' && (
+        <header>
+          <nav aria-label="Studio tools">
+            {tools.map((t) => (
+              <button
+                type="button"
+                key={t}
+                aria-pressed={t === tool}
+                onClick={() => {
+                  if (tool !== t) open(t);
+                }}
+              >
+                {t}
+              </button>
+            ))}
+          </nav>
+          <SoundButton />
+          <button type="button" className="leave" onClick={() => open(null)}>
+            Close
+          </button>
+        </header>
+      )}
       {drawing !== 'ok' && tool !== 'Story' && (
         <p className="gpu">3D unavailable · WebGL 2 required</p>
       )}
-      {tool === 'Compare' && <Binary life={life} view={view} companion={studio.companion} />}
-      {tool === 'Planets' && <Planets life={life} studio={studio} />}
+      {tool === 'Compare' && <Binary life={life} studio={studio} />}
+      {tool === 'Planets' && <Worlds life={life} studio={studio} />}
       {tool === 'Future' && <Future life={life} view={view} />}
       {tool === 'Story' && <Story life={life} />}
       {tool === 'Cinema' && <Cinema life={life} view={view} />}
@@ -77,14 +80,16 @@ interface Props {
 const tooThin = ({ history }: Life) =>
   `${history.repo} is still a cloud of dust. It takes ${FIRST_LIGHT} commits to make a star.`;
 
-function Binary({ life, view, companion }: Props & { companion?: string }) {
-  const atlas = useStore((s) => s.atlas);
-  const left = useMemo(() => (life.hypothetical ? buildLife(life.history) : life), [life]);
+const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+function Binary({ life, studio }: { life: Life; studio: Studio }) {
+  const { view, companion, collide } = studio;
   const gpu = useStore((s) => s.drawing === 'ok');
-  const [query, setQuery] = useState(
-    companion ?? (left.history.repo === 'torvalds/linux' ? 'react/react' : 'torvalds/linux'),
-  );
-  const [right, setRight] = useState<Life>();
+  const [names, setNames] = useState<Names>(() => {
+    const { repo } = life.history;
+    return [repo, companion ?? (repo === 'torvalds/linux' ? 'react/react' : 'torvalds/linux')];
+  });
+  const [pair, setPair] = useState<readonly [Life, Life]>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -93,55 +98,57 @@ function Binary({ life, view, companion }: Props & { companion?: string }) {
   const [collision, setCollision] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
   const reduced = prefersReducedMotion();
-  async function compare(input: string) {
+  const fall = () => {
+    setPlaying(false);
+    setPaused(false);
+    setCollision(reduced || !gpu ? FINISH : 0);
+  };
+  /** Until both stars are there, the pair on screen stays. */
+  async function compare(wanted: Names, falling = false) {
     request.current?.abort();
-    const repo = parseRepo(input);
-    setLoading(false);
-    if (!repo || repo.toLowerCase() === left.history.repo.toLowerCase()) {
-      setError('Choose a different owner/name or GitHub URL.');
-      return;
-    }
-    if (!left.light) {
-      setError(tooThin(left));
-      return;
-    }
     const controller = new AbortController();
+    const { signal } = controller;
     request.current = controller;
     setError('');
     setLoading(true);
+    const load = async (repo: string) => {
+      const here = [life, ...(pair ?? [])].find((l) => sameRepo(l.history.repo, repo));
+      if (here) return here.hypothetical ? buildLife(here.history) : here;
+      return buildLife(await loadHistory(repo, { signal }));
+    };
     try {
-      const history = await loadHistory(repo, { signal: controller.signal });
-      if (controller.signal.aborted) return;
-      if (history.repo.toLowerCase() === left.history.repo.toLowerCase())
-        throw new Error('Choose a different repository.');
-      const companion = buildLife(history);
-      if (!companion.light) throw new Error(tooThin(companion));
-      setRight(companion);
-      setQuery(history.repo);
+      const [a, b] = await resolvePair(wanted, signal);
+      signal.throwIfAborted();
+      const [first, second] = await Promise.all([load(a), load(b)]);
+      signal.throwIfAborted();
+      // A renamed repository answers to both names.
+      if (sameRepo(first.history.repo, second.history.repo))
+        throw new Error('Choose two different repositories.');
+      for (const one of [first, second]) if (!one.light) throw new Error(tooThin(one));
+      setPair([first, second]);
+      setNames([first.history.repo, second.history.repo]);
       setProgress(1);
       setPlaying(false);
       setCollision(null);
+      if (falling) fall();
     } catch (e) {
-      if (!controller.signal.aborted)
-        setError(e instanceof Error ? e.message : 'Could not load the repository.');
+      if (!signal.aborted)
+        setError(e instanceof Error ? e.message : 'Could not load the repositories.');
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: load the recorded companion once on entry
+  // biome-ignore lint/correctness/useExhaustiveDependencies: load the pair once on entry
   useEffect(() => {
-    void compare(query);
+    void compare(names, collide);
     return () => request.current?.abort();
   }, []);
-  const states = useMemo(
-    () => (right ? pairAt(left, right, progress) : null),
-    [left, right, progress],
-  );
+  const states = useMemo(() => (pair ? pairAt(...pair, progress) : null), [pair, progress]);
   const seconds = useRef(0);
   const labels = useRef<(HTMLSpanElement | null)[]>([]);
   const colliding = collision !== null && !paused && collision < FINISH;
   useLayoutEffect(() => {
-    if (!states || !right) return;
+    if (!states || !pair) return;
     const scene = {
       kind: 'binary' as const,
       place: (index: number, x: number, y: number) => {
@@ -149,14 +156,14 @@ function Binary({ life, view, companion }: Props & { companion?: string }) {
         if (el) el.style.transform = `translate(calc(${x}px - 50%), ${y}px)`;
       },
       states,
-      other: right.history.repo,
-      stars: right.history.stars,
+      repos: [pair[0].history.repo, pair[1].history.repo] as const,
+      stars: [pair[0].history.stars, pair[1].history.stars] as const,
       seconds: seconds.current,
       collision,
       falling: colliding,
     };
     view.special = scene;
-  }, [view, states, right, collision, colliding]);
+  }, [view, states, pair, collision, colliding]);
   const orbiting = !reduced && collision === null;
   useEffect(() => {
     if (!playing && !colliding && !orbiting) return;
@@ -178,11 +185,11 @@ function Binary({ life, view, companion }: Props & { companion?: string }) {
   useEffect(() => {
     if (progress >= 1) setPlaying(false);
   }, [progress]);
-  if (collision !== null && states && right) {
+  if (collision !== null && states && pair) {
     return (
       <Encounter
         pair={states}
-        names={[left.history.repo, right.history.repo]}
+        names={pair.map((l) => l.history.repo)}
         time={collision}
         paused={paused}
         onSeek={(time) => {
@@ -205,28 +212,15 @@ function Binary({ life, view, companion }: Props & { companion?: string }) {
         className="pair-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void compare(query);
+          void compare(names);
         }}
       >
-        <strong>{left.history.repo}</strong>
-        <span>×</span>
-        <input
-          aria-label="Second repository"
-          list="companions"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <datalist id="companions">
-          {atlas.map((a) => (
-            <option key={a.repo} value={a.repo} />
-          ))}
-        </datalist>
+        <PairFields names={names} onChange={setNames} onPick={compare} />
         <button type="submit">{loading ? 'Loading…' : 'Update pair'}</button>
         {error && <p role="alert">{error}</p>}
       </form>
       {gpu &&
-        right &&
-        [left, right].map((l, i) => (
+        pair?.map((l, i) => (
           <span
             aria-hidden="true"
             key={l.history.repo}
@@ -238,11 +232,11 @@ function Binary({ life, view, companion }: Props & { companion?: string }) {
             {l.history.repo.split('/')[1]}
           </span>
         ))}
-      {states && right && (
+      {states && pair && (
         <section className="deck binary">
           <div className="pair-data">
-            {states.map((s, i) => {
-              const l = i ? right : left;
+            {pair.map((l, i) => {
+              const s = states[i ? 1 : 0];
               return (
                 <p key={l.history.repo}>
                   <b>{l.history.repo}</b> · {formatMonth(dateOfWeek(l.history.startWeek, s.week))}
@@ -276,16 +270,7 @@ function Binary({ life, view, companion }: Props & { companion?: string }) {
                 setProgress(Number(e.target.value));
               }}
             />
-            <button
-              type="button"
-              className="primary"
-              disabled={loading}
-              onClick={() => {
-                setPlaying(false);
-                setPaused(false);
-                setCollision(reduced || !gpu ? FINISH : 0);
-              }}
-            >
+            <button type="button" className="primary" disabled={loading} onClick={fall}>
               Collide
             </button>
           </div>
@@ -293,55 +278,6 @@ function Binary({ life, view, companion }: Props & { companion?: string }) {
         </section>
       )}
     </>
-  );
-}
-
-function Planets({ life, studio }: { life: Life; studio: Studio }) {
-  const people = life.history.contributors;
-  const [login, select] = useState(studio.login ?? people[0]?.login);
-  const person = people.find((c) => c.login === login);
-  const { view } = studio;
-  useLayoutEffect(() => {
-    if (!person) return;
-    const scene = { kind: 'planet' as const, person, age: prefersReducedMotion() ? 2 : 0 };
-    view.special = scene;
-    const start = performance.now();
-    let frame = requestAnimationFrame(function tick(now) {
-      scene.age = Math.max(scene.age, (now - start) / 1000);
-      if (scene.age < 2) frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [view, person]);
-  if (!person) return <p className="deck">No named contributors in this history.</p>;
-  const month = (w: number) => formatMonth(dateOfWeek(life.history.startWeek, w));
-  return (
-    <section className="deck">
-      <div className="buttons">
-        <select
-          aria-label="Contributor planet"
-          value={login}
-          onChange={(e) => select(e.target.value)}
-        >
-          {people.map((c) => (
-            <option key={c.login} value={c.login}>
-              @{c.login}
-            </option>
-          ))}
-        </select>
-        <a href={`https://github.com/${login}`}>GitHub ↗</a>
-        <button
-          className="primary"
-          type="button"
-          onClick={() => void useStore.getState().observe(person.login, { mode: 'galaxy' })}
-        >
-          Visit galaxy
-        </button>
-      </div>
-      <p>
-        {plural(person.commits, 'commit')} · {month(person.firstWeek)} – {month(person.lastWeek)} ·{' '}
-        {life.history.repo}
-      </p>
-    </section>
   );
 }
 

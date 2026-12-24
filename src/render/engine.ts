@@ -277,7 +277,6 @@ export class Engine {
       o.shock.pass.enabled = false;
       o.draw(
         special,
-        life,
         this.#width,
         this.#height,
         clock,

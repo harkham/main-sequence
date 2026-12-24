@@ -1,5 +1,8 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { parseRepo } from '../github/client.ts';
 import { parseOwner } from '../github/explore.ts';
+import { resolveRepo } from '../github/source.ts';
+import { RepoInput } from './RepoInput.tsx';
 import { type Pending, useStore } from './store.ts';
 
 export function Search({ autoFocus = false }: { autoFocus?: boolean }) {
@@ -8,17 +11,25 @@ export function Search({ autoFocus = false }: { autoFocus?: boolean }) {
   const error = useStore((s) => s.error);
   const dismissError = useStore((s) => s.dismissError);
   const input = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState('');
   const id = useId();
 
+  const go = async (value: string) => {
+    if (useStore.getState().pending) return;
+    // A few words mean the first repository of the list.
+    const target =
+      parseOwner(value) || parseRepo(value)
+        ? value
+        : ((await resolveRepo(value, new AbortController().signal)) ?? value);
+    if (useStore.getState().pending) return;
+    const success = await observe(target, { mode: parseOwner(target) ? 'profile' : 'repo' });
+    if (!input.current || input.current.value !== value) return;
+    if (success) setText('');
+    else if (!useStore.getState().pending) input.current.focus();
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (pending) return;
-    const value = input.current?.value ?? '';
-    void observe(value, { mode: parseOwner(value) ? 'profile' : 'repo' }).then((success) => {
-      if (!input.current || input.current.value !== value) return;
-      if (success) input.current.value = '';
-      else if (!useStore.getState().pending) input.current.focus();
-    });
+    void go(text);
   };
 
   return (
@@ -27,20 +38,22 @@ export function Search({ autoFocus = false }: { autoFocus?: boolean }) {
         <label className="sr-only" htmlFor={id}>
           GitHub username or repository
         </label>
-        <input
+        <RepoInput
           id={id}
-          ref={input}
+          input={input}
           name="github"
-          placeholder="Username or repo URL"
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
+          placeholder="Username or repository"
+          accounts
+          value={text}
           // Only on the introduction, where searching is the point of the page.
-          // biome-ignore lint/a11y/noAutofocus: see above
           autoFocus={autoFocus}
           aria-invalid={error !== null}
           aria-describedby={`${id}-status`}
-          onChange={() => error && dismissError()}
+          onChange={(value) => {
+            setText(value);
+            if (error) dismissError();
+          }}
+          onPick={(value) => void go(value)}
         />
         <button type="submit" disabled={pending !== null}>
           {pending ? 'Loading…' : 'Explore'}

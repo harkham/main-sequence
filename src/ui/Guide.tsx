@@ -68,7 +68,7 @@ export function Guide() {
           Studio.
         </p>
         <p>
-          Compare runs two histories side by side, aligned at birth and at the final frame.
+          Compare runs any two histories side by side, aligned at birth and at the final frame.
           Collisions and future activity are fictional. Studio also lets you film the star, inspect
           the shaders and save an illustrated summary.
         </p>

@@ -4,7 +4,7 @@ import { mockGitHub } from './github.ts';
 
 const headers = { 'access-control-allow-origin': '*' };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const field = (page: Page) => page.getByRole('textbox', { name: 'GitHub username or repository' });
+const field = (page: Page) => page.getByRole('combobox', { name: 'GitHub username or repository' });
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 
 test.beforeEach(async ({ page }) => {

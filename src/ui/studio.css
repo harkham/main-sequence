@@ -6,19 +6,20 @@
 }
 .features {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin-top: 24px;
   width: min(100%, 520px);
 }
-.features button {
+.features > * {
   text-align: left;
   background: linear-gradient(145deg, #121a2bc9, #05070aad);
   border: 1px solid #ffffff22;
   border-radius: 16px;
-  padding: 12px 15px 16px;
+  padding: 11px 14px;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   font-size: 0.86rem;
   color: #c7cddd;
   line-height: 1.36;
@@ -26,17 +27,69 @@
     border-color 0.25s,
     background-color 0.25s;
 }
-.features button:hover {
+.features > button:hover {
   border-color: var(--starlight);
   background-color: #20304f;
 }
 .features strong {
   display: block;
   color: white;
-  margin: 4px 0;
+  margin-bottom: 2px;
   font-size: 1rem;
 }
+.features .collider {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+.collider > p {
+  flex: 1;
+}
+.duel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.duel .repo-input {
+  flex: 1;
+  min-width: 0;
+}
+.duel input,
+.duel button {
+  height: 42px;
+  border-radius: 10px;
+  font-size: 0.9375rem;
+}
+.duel input {
+  width: 100%;
+  padding: 0 12px;
+  border: 1px solid #ffffff2e;
+  background: #03060dcc;
+  text-overflow: ellipsis;
+}
+.duel button {
+  padding: 0 16px;
+  background: var(--starlight);
+  color: #000;
+  font-weight: 650;
+}
+.duel button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.versus {
+  color: #ffcd89;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.collider .problem {
+  flex: 1 0 100%;
+  color: #ffbca1;
+  overflow-wrap: anywhere;
+}
 .features i {
+  flex: none;
   display: block;
   position: relative;
   width: 65px;
@@ -223,8 +276,7 @@ body:has(.studio[open]) {
   margin-left: auto;
 }
 .studio .deck,
-.pair-form,
-.cinema-buttons {
+.pair-form {
   background: var(--glass);
   backdrop-filter: blur(18px);
   border: 1px solid #cddfff30;
@@ -255,10 +307,13 @@ body:has(.studio[open]) {
   justify-content: center;
   overflow-wrap: anywhere;
 }
-.studio .pair-form input {
-  width: clamp(140px, 28vw, 360px);
-  min-width: 0;
+.studio .pair-form .repo-input {
+  width: clamp(120px, 25vw, 300px);
   flex: 1;
+}
+.studio .pair-form input {
+  width: 100%;
+  text-overflow: ellipsis;
 }
 .studio .pair-form p {
   width: 100%;
@@ -296,6 +351,137 @@ body:has(.studio[open]) {
   display: block;
   width: 100%;
   margin-top: 5px;
+}
+/* The scene draws the planets behind this row. Worlds.tsx says where. */
+.worlds > ul {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  user-select: none;
+  cursor: grab;
+}
+.worlds > ul[data-held] {
+  cursor: grabbing;
+}
+.worlds li {
+  position: relative;
+  flex: 0 0 100%;
+  overflow: clip;
+  overflow-clip-margin: 100vw;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+.world {
+  position: absolute;
+  top: var(--y);
+  left: calc(var(--x) + 1.92 * var(--radius) * var(--size) + 2vw);
+  right: 7vw;
+  /* The name keeps up with its planet, which moves by half a screen. */
+  transform: translate(calc(var(--turn) * -45vw), -50%);
+  opacity: calc(1 - 2.3 * max(var(--turn), -1 * var(--turn)));
+  text-shadow: 0 1px 14px #000b;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  animation: arrive 0.9s 0.7s backwards;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+.studio .world h2 {
+  font-size: clamp(1.5rem, 3vw, 3.4rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  margin: 0 0 0.35em;
+}
+.world p {
+  color: #ced6e7;
+}
+.world p strong {
+  color: white;
+}
+.world .buttons {
+  justify-content: flex-start;
+  gap: 8px 16px;
+  margin-top: 18px;
+}
+.worlds nav {
+  position: absolute;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  translate: -50%;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 5px;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  background: var(--glass);
+  border: 1px solid #cddfff30;
+  border-radius: 99px;
+}
+.studio .worlds nav button {
+  display: grid;
+  place-items: center;
+  flex: 0 1 auto;
+  width: 40px;
+  min-width: 24px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+}
+.studio .worlds nav button:hover {
+  background: #ffffff1f;
+  color: white;
+}
+.studio .worlds nav button[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+.worlds .pick svg {
+  opacity: 0.6;
+  transition: opacity 0.25s;
+}
+.worlds .pick:is(:hover, [aria-current="true"]) svg {
+  opacity: 1;
+}
+.studio .worlds .pick[aria-current="true"] {
+  box-shadow: inset 0 0 0 2px var(--starlight);
+}
+@media (max-aspect-ratio: 1 / 1) {
+  .world {
+    top: calc(var(--y) + 1.55 * var(--radius) + 12px);
+    left: 24px;
+    right: 24px;
+    transform: translateX(calc(var(--turn) * -45vw));
+    text-align: center;
+  }
+  .studio .world h2 {
+    font-size: clamp(1.6rem, 8vw, 3.4rem);
+  }
+  .world .buttons {
+    justify-content: center;
+  }
+}
+@media (max-height: 500px) {
+  .worlds nav {
+    bottom: 6px;
+  }
+  .world .buttons {
+    margin-top: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world {
+    animation: none;
+  }
 }
 .studio .side {
   margin: auto auto auto var(--gutter);
@@ -349,33 +535,137 @@ body:has(.studio[open]) {
   width: 100%;
   margin-bottom: 14px;
 }
-.subtitles {
+/* Cinema: nothing but the picture. A thin line comes with the mouse, and leaves with it. */
+.studio:has(.cinema)::backdrop {
+  background: none;
+}
+.cinema {
+  position: fixed;
+  inset: 0;
+  cursor: none;
+}
+.cinema[data-awake="true"] {
+  cursor: auto;
+}
+.cinema::after {
+  content: "";
   position: absolute;
-  bottom: 15%;
-  text-align: center;
-  padding: 12px 18px;
-  font-size: clamp(1rem, 2.1vw, 1.35rem);
-  max-width: 52ch;
-  text-shadow:
-    0 1px 4px black,
-    0 0 12px black;
-  background: #02050a69;
-  border-radius: 12px;
+  inset: auto 0 0;
+  height: 110px;
+  background: linear-gradient(transparent, #0009);
+  pointer-events: none;
 }
-.subtitles > strong {
-  color: var(--starlight);
+.cinema-bar {
+  position: absolute;
+  z-index: 1;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: max(18px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
 }
-.studio .cinema-buttons {
-  padding: 8px;
-  position: relative;
+.cinema::after,
+.cinema-bar {
+  transition: opacity 0.45s;
 }
-.studio header,
-.cinema-buttons {
-  transition: opacity 0.55s;
-}
-.studio.dark header:not(:hover, :has(:focus-visible)),
-.studio.dark .cinema-buttons:not(:hover, :has(:focus-visible)) {
+.cinema:not([data-awake="true"])::after,
+.cinema:not([data-awake="true"]) .cinema-bar {
   opacity: 0;
+}
+/* The first tap of a finger shows the line. It must not press what it cannot see. */
+.cinema:not([data-awake="true"]) .cinema-bar {
+  pointer-events: none;
+}
+.cinema-line {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-right: 14px;
+}
+.cinema-line[inert] {
+  opacity: 0.45;
+}
+.studio .cinema-bar button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #fff;
+  opacity: 0.72;
+}
+.studio .cinema-bar button[aria-pressed="true"]:enabled {
+  background: none;
+  color: #fff;
+}
+.studio .cinema-bar button:is(:hover, :focus-visible):enabled {
+  background: #ffffff24;
+  color: #fff;
+  opacity: 1;
+}
+.studio .cinema-bar .record[aria-pressed="true"]:enabled {
+  background: none;
+  color: #ff6b5e;
+  opacity: 1;
+}
+.cinema-bar button svg {
+  width: 20px;
+}
+.studio .cinema-bar .sound {
+  align-self: center;
+  margin: 0;
+}
+.cinema-bar .volume {
+  top: auto;
+  bottom: 100%;
+  padding: 0 0 8px;
+}
+/* The band of the timeline, as thin as a line but as easy to catch as before. */
+.cinema .band {
+  --line: 3px;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  overflow: visible;
+  background: none;
+}
+.cinema .band:is(:hover, :active, :focus-visible) {
+  --line: 6px;
+}
+.cinema .band :is(canvas, .unseen) {
+  position: absolute;
+  inset: calc(50% - var(--line) / 2) 0 auto;
+  height: var(--line);
+  border-radius: 3px;
+  transition:
+    height 0.15s,
+    top 0.15s;
+}
+.cinema .playhead {
+  pointer-events: none;
+}
+.cinema .playhead::before {
+  inset: calc(50% - 5px) auto auto -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.cinema > [role="alert"] {
+  position: absolute;
+  bottom: 74px;
+  left: 50%;
+  translate: -50%;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--glass);
 }
 @media (max-width: 800px), (max-height: 630px) {
   .studio header {
@@ -409,19 +699,12 @@ body:has(.studio[open]) {
   .studio .pair-form {
     max-width: calc(100% - 20px);
   }
-  .subtitles {
-    bottom: 22%;
-    font-size: 0.96rem;
-  }
-  .studio .cinema-buttons {
-    max-width: calc(100% - 16px);
-    margin-bottom: 8px;
-  }
   .owner {
     gap: 4px 12px;
   }
-  .features button {
+  .features > * {
     padding: 9px;
+    gap: 9px;
     font-size: 0.8rem;
   }
   .features strong {
@@ -447,21 +730,22 @@ body:has(.studio[open]) {
     max-height: 52dvh;
     overflow: auto;
   }
-  .studio .pair-form strong {
-    width: 100%;
-    text-align: center;
+}
+@media (max-width: 560px) {
+  /* Room for two whole names. */
+  .duel,
+  .studio .pair-form {
+    flex-wrap: wrap;
   }
-  .studio .pair-form span {
-    display: none;
+  .duel button,
+  .studio .pair-form button {
+    flex: 1 0 100%;
   }
 }
 @media (max-width: 370px) {
-  .features button {
+  .features > * {
     font-size: 0.74rem;
     padding: 6px;
-  }
-  .features i {
-    transform: scale(0.84);
   }
   .owner button {
     font-size: 0.83rem;
@@ -471,8 +755,8 @@ body:has(.studio[open]) {
   .features i::before {
     animation: none;
   }
-  .studio header,
-  .cinema-buttons {
+  .cinema::after,
+  .cinema-bar {
     transition: none;
   }
 }
@@ -519,6 +803,11 @@ body:has(.studio[open]) {
 .studio :is(.pair-form, .binary) {
   z-index: 1;
 }
+/* Its suggestions go over the readings of the pair. */
+.studio .pair-form {
+  position: relative;
+  z-index: 2;
+}
 /* The variable title can paint above its line box on narrow screens. */
 .panel .owner {
   position: relative;
@@ -533,52 +822,6 @@ body:has(.studio[open]) {
   }
 }
 
-.subtitles .counts {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 4px;
-}
-/* Both numbers grow away from the middle, so neither pushes the other. */
-.subtitles .counts:has(.star-count) {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 26px;
-  .star-count {
-    justify-self: end;
-  }
-  .commit-count {
-    justify-self: start;
-  }
-}
-.subtitles .star-count {
-  font-size: 0.95rem;
-  font-weight: 600;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.subtitles .star-count svg {
-  width: 1.5rem;
-  margin-right: 0.3em;
-  vertical-align: -0.1em;
-}
-.subtitles .star-count .date {
-  display: none;
-}
-.subtitles .counts strong {
-  font-size: clamp(1.75rem, 3.2vw, 2.7rem);
-  font-weight: 750;
-  line-height: 1.15;
-  letter-spacing: -0.025em;
-}
-@media (max-width: 600px) {
-  .subtitles .counts:has(.star-count) {
-    grid-template-columns: 1fr;
-    .star-count,
-    .commit-count {
-      justify-self: center;
-    }
-  }
-}
 .pair-data .commit-count {
   margin: 3px 0;
 }
@@ -590,16 +833,6 @@ body:has(.studio[open]) {
     font-size: clamp(1rem, 4.7vw, 1.45rem);
   }
 }
-@media (max-height: 500px) {
-  .subtitles {
-    bottom: 20%;
-    padding: 4px 12px;
-  }
-  .subtitles .counts strong {
-    font-size: 1.3rem;
-  }
-}
-
 /* Hide the comparison form and leave the full field of view to the encounter. */
 .studio:has(.encounter) header {
   position: absolute;

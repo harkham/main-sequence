@@ -2,15 +2,23 @@ import type { Life, StarState } from '../core/life.ts';
 import type { Orbit } from '../core/score.ts';
 import type { Contributor } from '../core/types.ts';
 export type SpecialView =
-  | { kind: 'planet'; person: Contributor; age: number }
+  | {
+      kind: 'planets';
+      people: readonly Contributor[];
+      /** Which one is in the middle. Between two of them, a fraction. */
+      position: number;
+      /** Seconds since the view opened. */
+      age: number;
+    }
   | {
       kind: 'binary';
       place: (index: number, x: number, y: number) => void;
       states: readonly [StarState, StarState];
       seconds: number;
       collision: number | null;
-      other: string;
-      stars: number;
+      repos: readonly [string, string];
+      /** Their GitHub stars. */
+      stars: readonly [number, number];
       /** Whether they are falling, and not stopped on a frame. */
       falling: boolean;
       /** Where the picture shows them. The renderer writes it, for the sound. */

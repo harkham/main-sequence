@@ -6,10 +6,13 @@ import { gatheredAt } from '../core/stargazers.ts';
 import { summary } from '../core/studio.ts';
 import { slugOf } from '../github/atlas.ts';
 import type { ViewOptions } from '../render/view.ts';
-import { CommitCount } from './CommitCount.tsx';
-import { StarCount } from './GitHubStars.tsx';
+import { SoundButton } from './SoundButton.tsx';
 import { soundTrack } from './sound.ts';
 import { useStore } from './store.ts';
+import { PlayButton, Scrubber, seekByKey } from './Timeline.tsx';
+
+/** How long the controls stay after the last move, in milliseconds. */
+const REST = 2200;
 
 export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -90,13 +93,12 @@ function frame(
 }
 
 export function Cinema({ life, view }: { life: Life; view: ViewOptions }) {
-  const star = useStore((s) => s.star);
-  const playing = useStore((s) => s.playing);
+  const close = useStore((s) => s.openStudio);
   const gpu = useStore((s) => s.drawing === 'ok');
+  const [awake, setAwake] = useState(false);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState('');
   const recorder = useRef<MediaRecorder | null>(null);
-  const fullscreen = useRef(false);
   const supported =
     gpu &&
     typeof MediaRecorder !== 'undefined' &&
@@ -105,29 +107,66 @@ export function Cinema({ life, view }: { life: Life; view: ViewOptions }) {
     view.cinema = true;
     return () => {
       if (recorder.current?.state === 'recording') recorder.current.stop();
-      if (fullscreen.current && document.fullscreenElement) void document.exitFullscreen();
+      // Strict mode mounts twice: stay in full screen as long as the film is open.
+      if (document.fullscreenElement && useStore.getState().studio?.tool !== 'Cinema')
+        void document.exitFullscreen();
     };
   }, [view]);
+
+  // The browser keeps Escape for itself in full screen: leaving one leaves both.
   useEffect(() => {
-    const dialog = document.querySelector('.studio');
-    let timer = 0;
-    const wake = () => {
-      dialog?.classList.remove('dark');
-      clearTimeout(timer);
-      if (playing) timer = window.setTimeout(() => dialog?.classList.add('dark'), 3200);
+    const onChange = () => {
+      if (!document.fullscreenElement) close(null);
     };
-    wake();
-    window.addEventListener('pointermove', wake);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, [close]);
+
+  // Nothing but the picture, until the mouse moves.
+  useEffect(() => {
+    let timer = 0;
+    let x = Number.NaN;
+    let y = Number.NaN;
+    const wake = () => {
+      setAwake(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setAwake(false), REST);
+    };
+    const onMove = (event: PointerEvent) => {
+      // Some browsers send a move when the page changes under a mouse that is still.
+      if (event.screenX === x && event.screenY === y) return;
+      x = event.screenX;
+      y = event.screenY;
+      wake();
+    };
+    window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerdown', wake);
     window.addEventListener('keydown', wake);
     return () => {
       clearTimeout(timer);
-      dialog?.classList.remove('dark');
-      window.removeEventListener('pointermove', wake);
+      window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', wake);
       window.removeEventListener('keydown', wake);
     };
-  }, [playing]);
+  }, []);
+
+  // The keys of a video player work wherever the focus is.
+  useEffect(() => {
+    if (recording) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement;
+      if (target.closest('input')) return;
+      if (event.key !== ' ') seekByKey(event);
+      else if (!target.closest('button')) {
+        event.preventDefault();
+        useStore.getState().toggle();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [recording]);
+
   function record() {
     if (recorder.current) {
       if (recorder.current.state === 'recording') recorder.current.stop();
@@ -192,59 +231,40 @@ export function Cinema({ life, view }: { life: Life; view: ViewOptions }) {
       setError('This browser could not start a vertical recording.');
     }
   }
-  if (!star) return null;
-  const { title, text } = subtitle(life, star);
+  const recordLabel = recording ? 'Stop & save' : 'Record 9:16';
   return (
-    <>
-      <div className="subtitles">
-        <div className="counts">
-          <StarCount total={life.history.stars} shown={gatheredAt(life, star.time)} />
-          <CommitCount star={star} />
+    <div className="cinema" data-awake={awake}>
+      {error && <p role="alert">{error}</p>}
+      <div className="cinema-bar">
+        <div className="cinema-line" inert={recording}>
+          <PlayButton />
+          <Scrubber />
         </div>
-        <strong>{title}</strong>
-        <p>{text}</p>
-      </div>
-      <div className="cinema-buttons buttons">
-        <button type="button" disabled={recording} onClick={() => useStore.getState().toggle()}>
-          {playing ? 'Pause' : star.time >= life.duration ? 'Replay' : 'Play'}
-        </button>
-        <button
-          type="button"
-          disabled={recording}
-          onClick={() => {
-            useStore.getState().seek(0);
-            useStore.setState({ playing: true });
-          }}
-        >
-          Restart
-        </button>
-        {document.fullscreenEnabled && (
+        {supported && (
           <button
             type="button"
-            onClick={async () => {
-              try {
-                if (document.fullscreenElement) await document.exitFullscreen();
-                else {
-                  await document.documentElement.requestFullscreen();
-                  fullscreen.current = true;
-                }
-              } catch {
-                setError('Fullscreen unavailable.');
-              }
-            }}
+            className="record"
+            aria-pressed={recording}
+            aria-label={recordLabel}
+            title={recordLabel}
+            onClick={record}
           >
-            Fullscreen
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {recording ? (
+                <path d="M7 7h10v10H7z" fill="currentColor" />
+              ) : (
+                <circle cx="12" cy="12" r="5.5" fill="currentColor" />
+              )}
+            </svg>
           </button>
         )}
-        {supported ? (
-          <button type="button" className="primary" onClick={record}>
-            {recording ? 'Stop & save' : 'Record 9:16'}
-          </button>
-        ) : (
-          <span>Video capture unavailable</span>
-        )}
-        {error && <p role="alert">{error}</p>}
+        <SoundButton />
+        <button type="button" aria-label="Close" title="Close (Esc)" onClick={() => close(null)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 7l10 10M17 7L7 17" stroke="currentColor" strokeWidth="2" />
+          </svg>
+        </button>
       </div>
-    </>
+    </div>
   );
 }

@@ -22,6 +22,8 @@ export type Mode = 'repo' | Exploration['mode'];
 
 interface Destination {
   compareWith?: string;
+  /** Let the two stars fall into each other as soon as they are there. */
+  collide?: boolean;
   mode?: Mode;
   path?: string;
   more?: boolean;
@@ -42,6 +44,7 @@ export type Tool = 'Compare' | 'Cinema' | 'Planets' | 'Future' | 'Behind the sce
 export interface Studio {
   tool: Tool;
   companion?: string;
+  collide?: boolean;
   login?: string;
   view: ViewOptions;
 }
@@ -118,7 +121,17 @@ export const useStore = create<Store>()((set, get) => {
 
   return {
     studio: null,
-    openStudio: (tool, login) => set({ studio: tool ? { tool, login, view: {} } : null }),
+    openStudio(tool, login) {
+      set({ studio: tool ? { tool, login, view: {} } : null });
+      // Browsers allow it during the click only. Without it, Cinema fills the window.
+      if (tool === 'Cinema' && document.fullscreenEnabled)
+        document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(
+          () => {
+            if (get().studio?.tool !== 'Cinema') void document.exitFullscreen();
+          },
+          () => {},
+        );
+    },
     life: null,
     time: 0,
     star: null,
@@ -167,6 +180,7 @@ export const useStore = create<Store>()((set, get) => {
       {
         mode = 'repo',
         compareWith,
+        collide = false,
         path = '',
         more = false,
         recorded = false,
@@ -217,7 +231,9 @@ export const useStore = create<Store>()((set, get) => {
             pending: null,
             intro: false,
             exploration: null,
-            studio: compareWith ? { tool: 'Compare', companion: compareWith, view: {} } : null,
+            studio: compareWith
+              ? { tool: 'Compare', companion: compareWith, collide, view: {} }
+              : null,
           });
         } else {
           const exploration =

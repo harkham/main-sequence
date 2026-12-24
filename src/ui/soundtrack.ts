@@ -61,9 +61,9 @@ export function starScene(store: Store, beam: number | undefined): Scene | null 
   }
   const name = life.history.repo;
   const special = studio?.view.special;
-  if (special?.kind === 'planet')
+  if (special?.kind === 'planets')
     return {
-      name: `@${special.person.login}`,
+      name: `${name} planets`,
       time: 0,
       playing: false,
       mix: driftMix(),
@@ -72,7 +72,7 @@ export function starScene(store: Store, beam: number | undefined): Scene | null 
   if (special?.kind === 'binary') {
     const { states, collision, falling, orbit = { separation: 9, sides: [-0.3, 0.3] } } = special;
     return {
-      name: `${name} × ${special.other}`,
+      name: special.repos.join(' × '),
       time: collision ?? 0,
       playing: falling,
       mix: pairMix(states, orbit, collision),

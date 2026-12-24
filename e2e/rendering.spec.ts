@@ -233,11 +233,15 @@ test('renders a binary, a contributor world and a vertical film without shader e
   await click('Reset orbits');
   await click('Planets');
   await page.waitForTimeout(700);
+  await click('Close');
   await click('Cinema');
-  await click('Record 9:16');
+  // With the keyboard: on a slow machine the controls are gone before a click lands.
+  const press = (name: string) =>
+    page.getByRole('button', { name, exact: true }).press('Enter', { timeout: 15000 });
+  await press('Record 9:16');
   await page.waitForTimeout(1700);
   const file = page.waitForEvent('download', { timeout: 15000 });
-  await click('Stop & save');
+  await press('Stop & save');
   const bytes = await (await file).createReadStream();
   let size = 0;
   for await (const part of bytes) size += part.length;
