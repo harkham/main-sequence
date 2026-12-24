@@ -13,6 +13,7 @@ import { buildLife } from '../src/core/life.ts';
 import { IMPACT, TOUCH } from '../src/core/studio.ts';
 import { type History, WEEK } from '../src/core/types.ts';
 import { demoStar } from '../src/github/demo.ts';
+import { recorded } from './histories.ts';
 
 const first = Date.UTC(2024, 0, 7) / 1000;
 const star = (repo: string, commits: number[], offset = 0, more: Partial<History> = {}) =>
@@ -42,7 +43,8 @@ describe('a duel', () => {
     const [upset] = plan.upsets;
     expect(upset?.side).toBe(1);
     const at = upset?.at ?? 0;
-    expect(duelAt(plan, at - 1).percent[0]).toBeGreaterThan(50);
+    expect(duelAt(plan, at - 0.05).lead).toBeGreaterThan(0);
+    expect(duelAt(plan, at).lead).toBeLessThan(0);
     expect(duelAt(plan, at + 2).percent[1]).toBeGreaterThan(50);
     const { beat } = duelAt(plan, at + 0.1);
     expect(beat.title).toBe('rising takes the lead');
@@ -77,6 +79,26 @@ describe('a duel', () => {
     expect(beat.text).toContain(`${percent[1]}% of the pull`);
   });
 
+  it('never lets a title and the bar disagree, whatever the pair', () => {
+    const lives = recorded.map((history) => buildLife(history));
+    const titles = new Set<string>();
+    for (const [i, a] of lives.entries())
+      for (const b of lives.slice(i + 1)) {
+        const duel = planDuel([a, b]);
+        every(0.05, (t) => {
+          const { beat, percent } = duelAt(duel, t);
+          const said = `${beat.title}, ${percent.join('/')} at ${t} s`;
+          if (beat.title === 'Neck and neck') expect(Math.max(...percent), said).toBeLessThan(54);
+          else if (beat.leader !== null)
+            expect(percent[beat.leader], said).toBeGreaterThanOrEqual(50);
+          titles.add(beat.title.replace(/^\S+ (?=takes|pulls|closes|holds|wins)/, ''));
+        });
+      }
+    expect([...titles]).toEqual(
+      expect.arrayContaining(['takes the lead', 'closes in', 'pulls away', 'Neck and neck']),
+    );
+  });
+
   it('puts both projects on the same calendar', () => {
     const late = planDuel([steady, star('late', weeks(20, 40), 32)]);
     expect(duelAt(late, 0).date).toBe(first);
@@ -107,6 +129,13 @@ describe('a duel', () => {
     expect(even.upsets).toEqual([]);
     expect(duelAt(even, DUEL_END).percent).toEqual([50, 50]);
     expect(duelAt(even, DUEL_END).beat.title).toBe('A draw');
+  });
+
+  it('explains a surge that comes too late for a title of its own', () => {
+    const late = star('late', [...weeks(48, 14), ...weeks(4, 90)]);
+    const { beats } = planDuel([steady, late]);
+    const end = beats.find((beat) => beat.title === 'No way back');
+    expect(end?.text).toBe('360 commits in 4 weeks, up from 56. steady made 40.');
   });
 
   it('credits a release, and notices a silence', () => {

@@ -37,6 +37,9 @@ const THIN = 0.01;
 const READ = 2.4;
 const CALM = 4.4;
 
+/** Seconds that the balance takes to follow the calendar. */
+const EASE = 0.4;
+
 export type Side = 0 | 1;
 type Pair = readonly [Life, Life];
 type Two<T> = readonly [T, T];
@@ -102,11 +105,13 @@ const shareOf = ([a, b]: Two<Camp>, week: number) => {
 interface Upset {
   week: number;
   side: Side;
+  /** Second at which the balance crosses the middle. */
+  at: number;
 }
 
 /** Each time the lead changes hands for good, or at least for a while. */
-function upsetsOf(shares: Float64Array): Upset[] {
-  const upsets: Upset[] = [];
+function upsetsOf(shares: Float64Array) {
+  const upsets: Omit<Upset, 'at'>[] = [];
   let leader: Side | undefined;
   for (const [week, share] of shares.entries()) {
     const side: Side = share > 0.5 ? 0 : 1;
@@ -127,7 +132,7 @@ function upsetsOf(shares: Float64Array): Upset[] {
 }
 
 /** The second at which each week begins. It slows down when the lead changes, and at the end. */
-function clockOf(weeks: number, upsets: readonly Upset[]) {
+function clockOf(weeks: number, upsets: readonly Pick<Upset, 'week'>[]) {
   const clock = new Float64Array(weeks);
   for (let week = 1; week < weeks; week++) {
     const slow = week > weeks - 6 || upsets.some((u) => week > u.week - 1 && week <= u.week + 3);
@@ -156,6 +161,22 @@ const sample = (values: Float64Array, at: number) => {
   const from = values[i] ?? 0;
   return lerp(from, values[i + 1] ?? from, at - i);
 };
+
+/** The live balance eases from one week to the next, as a mass that has to move. */
+function shareAt({ shares, clock }: { shares: Float64Array; clock: Float64Array }, time: number) {
+  let sum = 0;
+  for (let i = 0; i < 5; i++)
+    sum += sample(shares, find(clock, clamp(time - (EASE * i) / 4, 0, time)));
+  return sum / 5;
+}
+
+/** The headline must not come before the bar says the same, nor after. */
+function crossing(shares: Float64Array, clock: Float64Array, { week, side }: Omit<Upset, 'at'>) {
+  const leads = (time: number) => (shareAt({ shares, clock }, time) > 0.5 ? 0 : 1) === side;
+  let at = (clock[week] ?? 0) + EASE;
+  while (at > 0.01 && leads(at - 0.01)) at -= 0.01;
+  return at;
+}
 
 const MONTH = 4;
 /** Commits of the `weeks` that end with this one. Old statistics are spread, hence fractions. */
@@ -200,8 +221,8 @@ export function reason(camps: Two<Camp>, side: Side, week: number) {
 export interface Beat {
   /** Second of the film. */
   at: number;
-  /** Who it is about. */
-  side: Side | null;
+  /** Who leads, if the title says so. */
+  leader: Side | null;
   title: string;
   text: string;
 }
@@ -222,7 +243,7 @@ function storyOf(
 
   const rule: Beat = {
     at: 0,
-    side: null,
+    leader: null,
     title: 'Commits are gravity',
     text: 'Each one adds to the pull of its star, and weighs half as much 13 weeks later.',
   };
@@ -234,8 +255,8 @@ function storyOf(
     if (upset) {
       const { side } = upset;
       beats.push({
-        at,
-        side,
+        at: upset.at,
+        leader: side,
         title: `${name(side)} takes the lead`,
         text: reason(camps, side, week),
       });
@@ -255,39 +276,45 @@ function storyOf(
         quarter(ahead) >= quarter(behind)
           ? `${more} commits in the last 13 weeks, against ${less} for ${name(behind)}.`
           : `Its busy past still counts. But over the last 13 weeks, ${name(behind)} made ${less} commits, and ${name(ahead)} ${more}.`;
-      beats.push({ at, side: ahead, title: `${name(ahead)} pulls harder`, text });
+      beats.push({ at, leader: ahead, title: `${name(ahead)} pulls harder`, text });
       said = week;
       continue;
     }
     const gain = margin(week) - margin(said);
     // Nothing new: leave the stars alone for a while.
     if (Math.abs(gain) < 0.02 && since < 2 * CALM) continue;
-    const side = gain <= -0.02 ? other(ahead) : ahead;
-    const does = gain <= -0.02 ? 'closes in' : gain >= 0.02 ? 'pulls away' : 'holds on';
-    beats.push({ at, side, title: `${name(side)} ${does}`, text: reason(camps, side, week) });
+    const closer = gain < 0 && Math.abs(gain) >= 0.02;
+    const side = closer ? other(ahead) : ahead;
+    const does = closer ? 'closes in' : gain >= 0.02 ? 'pulls away' : 'holds on';
+    beats.push({
+      at,
+      leader: closer ? null : ahead,
+      title: `${name(side)} ${does}`,
+      text: reason(camps, side, week),
+    });
     said = week;
   }
 
   const even = share(last) === 0.5;
   const winner = leader(last);
   const [won, lost] = [name(winner), name(other(winner))];
-  const side = even ? null : winner;
+  const champion = even ? null : winner;
   const part = `${percentages(share(last))[winner]}% of the pull`;
   const upset = !even && upsets.find((u) => u.week === last);
   beats.push(
     {
-      at: LAST_WEEK + 0.2,
-      side,
+      at: upset ? upset.at : LAST_WEEK + EASE,
+      leader: champion,
       title: upset ? `${won} takes the lead in the last week` : 'No way back',
       text: even
         ? 'The calendar is over, and both stars pull just as hard.'
-        : upset
+        : upset || margin(last) - margin(said) > 0.05
           ? reason(camps, winner, last)
           : `The calendar is over, and ${won} holds ${part}.`,
     },
     {
       at: REVEAL,
-      side,
+      leader: champion,
       title: even ? 'A draw' : `${won} wins`,
       text: even
         ? 'Not one commit apart. They become a single star.'
@@ -334,8 +361,9 @@ export function planDuel(pair: Pair) {
     campOf(pair[1], names[1] ?? '', start, finish),
   ];
   const shares = Float64Array.from({ length: finish - start + 1 }, (_, i) => shareOf(camps, i));
-  const upsets = upsetsOf(shares);
-  const clock = clockOf(shares.length, upsets);
+  const turns = upsetsOf(shares);
+  const clock = clockOf(shares.length, turns);
+  const upsets = turns.map((turn) => ({ ...turn, at: crossing(shares, clock, turn) }));
   const final = shares.at(-1) ?? 0.5;
   const winner: Side | null = final === 0.5 ? null : final > 0.5 ? 0 : 1;
   const end = endOf(pair, winner);
@@ -345,7 +373,7 @@ export function planDuel(pair: Pair) {
     camps,
     shares,
     clock,
-    upsets: upsets.map(({ week, side }) => ({ at: clock[week] ?? 0, side })),
+    upsets: upsets.map(({ at, side }) => ({ at, side })),
     beats: storyOf(camps, shares, upsets, clock, end),
     winner,
     end,
@@ -353,13 +381,6 @@ export function planDuel(pair: Pair) {
 }
 
 export type Duel = ReturnType<typeof planDuel>;
-
-/** The live balance eases from one week to the next, as a mass that has to move. */
-function shareAt({ shares, clock }: Duel, time: number) {
-  let sum = 0;
-  for (let i = 0; i < 5; i++) sum += sample(shares, find(clock, clamp(time - 0.1 * i, 0, time)));
-  return sum / 5;
-}
 
 /** What the two stars do at a moment of the film. The lead goes from -1 to 1, the first star's. */
 export function duelAt(duel: Duel, seconds: number) {
@@ -378,16 +399,20 @@ export function duelAt(duel: Duel, seconds: number) {
     return light * calm;
   });
   const upset = duel.upsets.findLast(({ at }) => at <= time);
+  const percent = percentages(share);
+  const beat = duel.beats.findLast(({ at }) => at <= time) as Beat;
+  // The lead can change hands for a week or two. That is too short to read about.
+  const denied = beat.leader !== null && percent[other(beat.leader)] > 50;
   return {
     time,
     /** Seconds of the film of the collision. Negative as long as they only circle. */
     film: time - FALL,
     share,
-    percent: percentages(share),
+    percent,
     lead: 2 * share - 1,
     heat: [heat[0] ?? 0, heat[1] ?? 0] as const,
     upset: upset ? { side: upset.side, age: time - upset.at } : null,
-    beat: duel.beats.findLast(({ at }) => at <= time) as Beat,
+    beat: denied ? { ...beat, title: 'Neck and neck' } : beat,
     date: SUNDAY + WEEK * (duel.start + Math.floor(week)),
     over: time >= REVEAL,
   };
