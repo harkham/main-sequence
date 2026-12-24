@@ -49,7 +49,7 @@ _Save card_ exports a portrait for your own README, and so does `pnpm card owner
 
 ## What it sounds like
 
-Press the speaker button or `M`, then use the slider under the speaker. Your browser remembers the volume. Studio recordings use the full mix when sound is on.
+The sound is on by default. Browsers keep a page silent until you interact with it, so it starts with your first click or key press. The speaker button or `M` turns it off, and the slider under the speaker sets the volume. Your browser remembers both. Studio recordings use the full mix when sound is on.
 
 This is a sonification. Your browser turns the simulated data into sound, much as scientists make [solar vibrations audible](https://science.nasa.gov/svs/sounds-of-the-sun/). Sound cannot travel through a vacuum. The wind, fly-bys and explosions are artistic choices.
 

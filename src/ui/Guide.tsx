@@ -113,10 +113,10 @@ export function Guide() {
 
         <h3>The sound</h3>
         <p>
-          Press the speaker or M, then set the volume below the speaker. Your browser turns the
-          simulation into sound. Busy weeks stir the surface of the star. When Atom becomes a
-          pulsar, listen for a short burst each time its beam sweeps past. Around a black hole, the
-          sound fades as the gas runs out.
+          It starts with your first click. The speaker or M turns it off, and the volume is below
+          the speaker. Your browser turns the simulation into sound. Busy weeks stir the surface of
+          the star. When Atom becomes a pulsar, listen for a short burst each time its beam sweeps
+          past. Around a black hole, the sound fades as the gas runs out.
         </p>
 
         <h3>What is real</h3>

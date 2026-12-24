@@ -52,8 +52,10 @@ export function SoundButton() {
         aria-pressed={loud}
         aria-label="Sound"
         title={loud ? 'Turn the sound off (M)' : 'Turn the sound on (M)'}
-        onClick={() => {
-          if (loud && !open) wake();
+        onClick={({ nativeEvent }) => {
+          const { pointerType } = nativeEvent as globalThis.PointerEvent;
+          const hovers = pointerType !== 'touch' && pointerType !== 'pen';
+          if (loud && !open && !hovers) wake();
           else toggle();
           setOpen(true);
         }}

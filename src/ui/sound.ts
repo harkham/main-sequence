@@ -11,13 +11,13 @@ const VOLUME = 'main-sequence:volume';
 const GONE = 250;
 
 interface SoundStore {
-  /** Off, until someone asks for it. A page that makes noise by itself is rude. */
+  /** On, unless the visitor turned it off. Nothing is heard before their first click or key. */
   on: boolean;
   /** From 0 to 1. The sound card and the videos of the studio have their own. */
   volume: number;
   toggle(): void;
   setVolume(volume: number): void;
-  /** After a reload it can be on without a sound yet: any click will do. */
+  /** It can be on without a sound yet, since browsers wait for a click. */
   wake(): void;
 }
 
@@ -34,7 +34,7 @@ function remember(key: string, value: string | null) {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
   } catch {
-    // Without storage, the visitor asks again next time.
+    // Without storage, the next visit starts with the sound on.
   }
 }
 
@@ -94,7 +94,8 @@ async function start() {
     orchestra ??= new Orchestra(ctx);
     orchestra.volume = useSound.getState().volume;
   }
-  if (!useSound.getState().on) return;
+  // Loading takes a moment: the first click may have led to another tab, or to silence.
+  if (!useSound.getState().on || document.hidden) return stop();
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(tick);
   await orchestra.wake();
@@ -106,15 +107,15 @@ function stop() {
 }
 
 export const useSound = create<SoundStore>()((set, get) => ({
-  on: canPlay && remembered(KEY) === 'on',
+  on: canPlay && remembered(KEY) !== 'off',
   volume: volumeOf(remembered(VOLUME)),
   toggle() {
     const { volume, setVolume } = get();
-    // Without a sound yet, or without volume, the click asks for it.
-    const on = !get().on || !orchestra || volume === 0;
+    // Without volume, the click asks for the sound.
+    const on = !get().on || volume === 0;
     if (on && volume === 0) setVolume(1);
     set({ on });
-    remember(KEY, on ? 'on' : null);
+    remember(KEY, on ? null : 'off');
     if (on) start().catch(() => set({ on: false }));
     else stop();
   },
@@ -125,21 +126,20 @@ export const useSound = create<SoundStore>()((set, get) => ({
     else get().wake();
   },
   wake() {
-    if (get().on && !orchestra) start().catch(() => set({ on: false }));
+    if (get().on && ctx?.state !== 'running') start().catch(() => set({ on: false }));
   },
 }));
 
 if (canPlay) {
-  // Someone who chose the sound last time gets it back with the first click.
-  if (useSound.getState().on) {
-    const events = ['pointerup', 'keydown'] as const;
-    const begin = ({ target }: Event) => {
-      if (target instanceof Element && target.closest('.sound')) return;
-      for (const event of events) window.removeEventListener(event, begin);
-      if (useSound.getState().on && !orchestra) start().catch(() => {});
-    };
-    for (const event of events) window.addEventListener(event, begin);
-  }
+  // The first click or key starts it. Some keys, like Escape, do not count for the
+  // browser: then the next one will do. The speaker and its key decide for themselves.
+  const begin = (event: Event) => {
+    if (!useSound.getState().on || ctx?.state === 'running') return;
+    if (event instanceof KeyboardEvent && event.key.toLowerCase() === 'm') return;
+    if (event.target instanceof Element && event.target.closest('.sound button')) return;
+    start().catch(() => {});
+  };
+  for (const event of ['pointerup', 'keydown']) window.addEventListener(event, begin);
   document.addEventListener('visibilitychange', () => {
     if (!useSound.getState().on || !orchestra) return;
     if (document.hidden) stop();

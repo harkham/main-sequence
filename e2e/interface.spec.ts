@@ -325,16 +325,14 @@ test.describe('the sound', () => {
   const level = (page: Page) => page.evaluate(() => (window as unknown as Heard).heard.level());
   const state = (page: Page) => page.evaluate(() => (window as unknown as Heard).heard.state());
 
-  test('waits to be asked, plays, and gives the silence back', async ({ page }) => {
+  test('starts with the first click, and gives the silence back', async ({ page }) => {
     await listen(page);
     await page.goto('./?repo=atom/atom');
     const button = page.getByRole('button', { name: 'Sound' });
-    await expect(button).toHaveAttribute('aria-pressed', 'false');
-    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
     expect(await state(page)).toBe('none');
 
-    await button.click();
-    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Pause' }).click();
     await expect.poll(() => level(page), { timeout: 20_000 }).toBeGreaterThan(0.005);
     await page.keyboard.press('m');
     await expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -347,7 +345,8 @@ test.describe('the sound', () => {
     const button = page.getByRole('button', { name: 'Sound' });
     const volume = page.getByRole('slider', { name: 'Volume' });
     await expect(volume).toBeHidden();
-    await button.click();
+    await page.keyboard.press(' ');
+    await button.hover();
     await expect(volume).toHaveValue('1');
     await expect.poll(() => level(page), { timeout: 20_000 }).toBeGreaterThan(0.01);
 
@@ -370,21 +369,40 @@ test.describe('the sound', () => {
     await expect(volume).toHaveValue('0.5');
   });
 
-  test('comes back with the first click for those who chose it', async ({ page }) => {
-    await listen(page);
-    await page.goto('./?profile=harkham&demo');
-    await page.getByRole('button', { name: 'Sound' }).click();
-    await page.reload();
-    await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await page
-      .getByRole('button', { name: /Pause|Play/ })
-      .first()
-      .click();
-    await expect.poll(() => level(page), { timeout: 20_000 }).toBeGreaterThan(0.005);
+  test.describe('under a finger', () => {
+    test.use({ hasTouch: true });
+    test('shows its volume first, then turns off', async ({ page }) => {
+      await page.goto('./?repo=atom/atom');
+      const button = page.getByRole('button', { name: 'Sound' });
+      await button.tap();
+      await expect(page.getByRole('slider', { name: 'Volume' })).toBeVisible();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await button.tap();
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+    });
   });
+
+  for (const way of ['speaker', 'key'])
+    test(`can be turned off with the ${way} before it starts, for good`, async ({ page }) => {
+      await listen(page);
+      await page.goto('./?profile=harkham&demo');
+      const button = page.getByRole('button', { name: 'Sound' });
+      const silent = async () => {
+        await expect(button).toHaveAttribute('aria-pressed', 'false');
+        await page
+          .getByRole('button', { name: /Pause|Play/ })
+          .first()
+          .click();
+        await page.waitForTimeout(1000);
+        expect(await state(page)).toBe('none');
+      };
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      if (way === 'speaker') await button.click();
+      else await page.keyboard.press('m');
+      await silent();
+      await page.reload();
+      await silent();
+    });
 });
 
 test('saves a card for a README', async ({ page }) => {
