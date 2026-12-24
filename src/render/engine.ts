@@ -92,6 +92,7 @@ export class Engine {
   readonly #disposables: { dispose(): void }[];
   readonly #reducedMotion: boolean;
   readonly #projected = new Vector3();
+  #warm = false;
 
   #life: Life | null = null;
   #seed = 0;
@@ -371,6 +372,7 @@ export class Engine {
 
     this.#gas.render(this.#renderer, camera);
     this.#composer.render(delta);
+    if (!this.#warm) this.#warmUp();
     view.capture?.(this.#renderer.domElement, state);
     const { calls, points } = this.#renderer.info.render;
     view.stats?.(calls, points);
@@ -420,6 +422,19 @@ export class Engine {
   dispose() {
     this.#renderer.domElement.removeEventListener('wheel', this.#onWheel);
     for (const item of this.#disposables) item.dispose();
+  }
+
+  /**
+   * Compiles in the background what only shows later. A black hole is the longest
+   * shader here, and the picture would freeze when it first appears.
+   */
+  #warmUp() {
+    this.#warm = true;
+    const target = this.#renderer.getRenderTarget();
+    // The colour space of the target is part of the program.
+    this.#renderer.setRenderTarget(this.#composer.inputBuffer);
+    void this.#renderer.compileAsync(this.#scene, this.#camera);
+    this.#renderer.setRenderTarget(target);
   }
 
   #moveCamera(state: StarState, delta: number, flash: number, approach: number) {

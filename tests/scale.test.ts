@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { BIRTH, BURN, buildLife, stateAt } from '../src/core/life.ts';
 import { readings } from '../src/core/narrative.ts';
+import { paceAt } from '../src/core/pace.ts';
 import { sizeOf } from '../src/core/scale.ts';
-import { fallAt, lastArrival, mealOf, planetTurn, tideOf } from '../src/render/plunge.ts';
+import {
+  appetiteOf,
+  biteOf,
+  fallAt,
+  lastArrival,
+  letsGoAt,
+  mealOf,
+  planetTurn,
+  tideOf,
+} from '../src/render/plunge.ts';
 import { gripOf, slipAt } from '../src/ui/pull.ts';
 import { history, recorded, weeks } from './histories.ts';
 
@@ -25,6 +35,38 @@ describe('the size of a black hole', () => {
 });
 
 describe('the pull on the page', () => {
+  it.each(['torvalds/linux', 'microsoft/vscode'])(
+    'never leaves anything of %s hanging half-way down',
+    (repo) => {
+      const life = buildLife(recorded.find((h) => h.repo === repo) ?? history([]));
+      const meal = mealOf(life);
+      const turns = Array.from({ length: 50 }, (_, i) => i / 49);
+      let eaten = 0;
+      let hanging = 0;
+      let longest = 0;
+      const step = 1 / 30;
+      for (let time = BIRTH; time < life.duration; ) {
+        const star = stateAt(life, time);
+        const left = (life.duration - time) / paceAt(life, time);
+        const before = eaten;
+        if (star.remnant === 'black-hole' && star.ejecta > 9) {
+          const most = Math.min(meal, letsGoAt(0.88));
+          const goal = Math.min(appetiteOf(star.mass), most);
+          if (goal > eaten) eaten = Math.min(goal, eaten + step * biteOf(most - eaten, left));
+        }
+        const falling = turns.some((turn) => {
+          const fall = fallAt(eaten, turn, meal);
+          return fall > 0 && fall < 1;
+        });
+        hanging = falling && eaten - before < step * 0.004 ? hanging + step : 0;
+        longest = Math.max(longest, hanging);
+        time += step * paceAt(life, time);
+      }
+      expect(eaten).toBeGreaterThan(0.1);
+      expect(longest).toBeLessThan(0.3);
+    },
+  );
+
   it('starts with large black holes, and never with stars', () => {
     const light = buildLife(history(weeks(100, 100)));
     expect(gripOf(stateAt(light, light.duration))).toBe(0);

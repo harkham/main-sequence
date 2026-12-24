@@ -1,8 +1,17 @@
 import { useEffect } from 'react';
 import { CLEAR, type Life, type StarState } from '../core/life.ts';
+import { paceAt } from '../core/pace.ts';
 import { clamp, lerp, smoothstep } from '../core/physics.ts';
 import { starCentre } from '../render/direction.ts';
-import { appetiteOf, type Feast, fallAt, mealOf, swallowedPlanets } from '../render/plunge.ts';
+import {
+  appetiteOf,
+  biteOf,
+  type Feast,
+  fallAt,
+  letsGoAt,
+  mealOf,
+  swallowedPlanets,
+} from '../render/plunge.ts';
 import { pixelRatio, type Shape, Spaghetti, type Strand, type View } from '../render/spaghetti.ts';
 import { MARGIN, rasterize } from './raster.ts';
 import { prefersReducedMotion, useStore } from './store.ts';
@@ -34,9 +43,6 @@ export function slipAt(seconds: number, phase: number): number {
 
 /** The golden ratio never lets two neighbours slip together. */
 const phaseOf = (index: number) => (index * 0.618) % 1;
-
-/** What is left to eat when the playback ends: the timeline, and what drives it. */
-const DESSERT = 0.2;
 
 /**
  * What the page and the engine tell each other: how much the hole has eaten, how
@@ -92,13 +98,13 @@ const blend = (a: Shape, b: Shape, t: number): Shape => [
 
 /** The text goes first, then the navigation, and what controls the playback goes last. */
 const COURSES = [
-  '.owner > *, .name > span, .caption > *, .readings > div, .planets, .date, .fate > *',
+  '.owner > *, .name > span, .caption > *, .readings > div, .planets, .fate > *, .panel .star-count, .panel .commit-count',
   '.masthead > :not(nav), .masthead nav > button',
   '.hole-size, .timeline > *',
-  // Keep both numbers readable until the last commit has arrived.
-  '.panel .star-count, .panel .commit-count',
 ];
-const SERVED = [0, 0.6, 0.88, 1, 1];
+const SERVED = [0, 0.6, 0.88, 1] as const;
+/** What controls the playback is there until it ends. Nothing of it lets go before this. */
+const DESSERT = letsGoAt(SERVED[2]);
 
 /** Null for what takes no room, like what a small screen leaves out. */
 function placeOf(element: Element, rank: number, stage: DOMRect): Place | null {
@@ -351,16 +357,15 @@ export function usePull(life: Life | null) {
       // Only the playback feeds the hole. Going back in time gives the page back.
       const ended = time >= life.duration;
       const hungry = !resisting && star && star.ejecta > CLEAR && meal > 0;
-      // What controls the playback is there until it ends.
-      const goal = hungry ? Math.min(appetiteOf(star.mass), ended ? 1 : 1 - DESSERT) : 0;
+      const most = ended ? meal : Math.min(meal, DESSERT);
+      const goal = hungry ? Math.min(appetiteOf(star.mass), most) : 0;
       const jumped = Math.abs(time - last) > 0.5;
       last = time;
       feasting = !jumped && (playing || (feasting && ended));
       if (eaten > goal) eaten = Math.max(goal, eaten - delta * 0.9);
       else if (feasting && !touched) {
-        // Slowly, but not for ever when somebody skipped to the last seconds.
-        const late = Math.max(0, goal - eaten - 0.35);
-        eaten = Math.min(goal, eaten + delta * (0.036 + 0.12 * late));
+        const left = (life.duration - time) / paceAt(life, time);
+        eaten = Math.min(goal, eaten + delta * biteOf(most - eaten, left));
       }
       const full = ended && hungry && eaten >= goal - 0.001;
       const result = full ? (meal > 0.999 ? 'all' : 'part') : 'none';

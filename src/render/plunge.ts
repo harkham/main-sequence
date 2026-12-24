@@ -9,9 +9,23 @@ const FALL = 0.18;
  * to 1. What the hole will never finish holds on instead of hanging half-way.
  */
 export function fallAt(eaten: number, turn: number, meal: number): number {
-  const from = turn * (1 - FALL);
+  const from = letsGoAt(turn);
   if (from + FALL > meal + 1e-6) return 0;
   return clamp((eaten - from) / FALL);
+}
+
+/** How much must have been eaten before something lets go. */
+export const letsGoAt = (turn: number) => turn * (1 - FALL);
+
+/**
+ * How much a hole eats per second, with `hunger` still to eat and `left` seconds of
+ * playback. It spreads its meal until the end: if it finished early, what is
+ * half-way down would hang there and wait. Never fast, except a little when somebody
+ * skipped to the last seconds.
+ */
+export function biteOf(hunger: number, left: number): number {
+  const fastest = 0.036 + 0.12 * Math.max(0, hunger - 0.35);
+  return left > 0 ? Math.min(fastest, hunger / left) : fastest;
 }
 
 /** What a black hole has swallowed so far, and what it will have in the end, 0 to 1. */

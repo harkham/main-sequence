@@ -249,13 +249,18 @@ test.describe('a black hole', () => {
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     await page.keyboard.press('Space');
     await page.mouse.move(5, 5);
+    const opacity = (selector: string) =>
+      page.locator(selector).evaluateAll((all) => all.map((e) => getComputedStyle(e).opacity));
+    // Both counts go with the text around them, long before the timeline.
+    await expect
+      .poll(() => opacity('.panel :is(.star-count, .commit-count)'), { timeout: 60_000 })
+      .toEqual(['0', '0']);
+    expect(new Set(await opacity('.timeline > *'))).toEqual(new Set(['1']));
     await expect(back).toBeVisible({ timeout: 120_000 });
     const planets = page.locator('.readings > div', { hasText: 'Planets' });
     await expect(planets).toContainText('09 swallowed');
-    const opacity = (selector: string) =>
-      page.locator(selector).evaluateAll((all) => all.map((e) => getComputedStyle(e).opacity));
     const everything =
-      '.panel .commit-count, .name > span, .caption > *, .masthead nav > button, .timeline > *';
+      '.panel .star-count, .panel .commit-count, .name > span, .caption > *, .masthead nav > button, .timeline > *';
     expect(new Set(await opacity(everything))).toEqual(new Set(['0']));
     await back.click();
     await expect.poll(async () => new Set(await opacity(everything))).toEqual(new Set(['1']));
