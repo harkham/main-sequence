@@ -13,7 +13,6 @@ import {
 } from 'three';
 import type { StarState } from '../core/life.ts';
 import { blackbody, clamp, lerp, plateau } from '../core/physics.ts';
-import type { Rgb } from './direction.ts';
 import { NOISE_GLSL } from './noise.ts';
 
 /** Half-width of the corona, in star radii. */
@@ -21,7 +20,7 @@ const CORONA_EXTENT = 5;
 
 const surfaceVertex = /* glsl */ `
 uniform vec4 uPartner;
-uniform float uWeight;
+uniform float uWeight, uWhole;
 varying vec3 vNormalObject;
 varying vec3 vNormalView;
 varying vec3 vToEye;
@@ -30,7 +29,8 @@ varying vec4 vNeck;
 /**
  * In a close pair a star is no longer a sphere. Each vertex slides along its
  * radius to the surface where uWeight/r + uPartner.w/r' = 1, and stops halfway,
- * at the plane where the two pulls cancel out: the other star draws the rest.
+ * at the plane where the two pulls cancel out: the other star draws the rest. Once
+ * they are nearly one ball, a single star draws it whole, without a seam.
  */
 vec4 settle(vec3 radial, out vec3 outward) {
   float apart = max(length(uPartner.xyz), 1e-3);
@@ -38,8 +38,8 @@ vec4 settle(vec3 radial, out vec3 outward) {
   float saddle = apart / (1.0 + sqrt(uPartner.w / uWeight));
   float towards = dot(radial, axis);
   float low = 0.0;
-  float high = uWeight + uPartner.w;
-  if (towards > 0.0) high = min(high, saddle * 1.01 / towards);
+  float high = uWeight + uPartner.w + uWhole * apart;
+  if (uWhole < 0.5 && towards > 0.0) high = min(high, saddle * 1.01 / towards);
   for (int i = 0; i < 14; i++) {
     float r = 0.5 * (low + high);
     if (uWeight / r + uPartner.w / length(radial * r - uPartner.xyz) > 1.0) low = r;
@@ -50,7 +50,7 @@ vec4 settle(vec3 radial, out vec3 outward) {
   outward = normalize(uWeight * p / pow(length(p), 3.0) + uPartner.w * other / pow(length(other), 3.0));
   // Gas from both stars meets, and heats up, around the neck.
   float open = smoothstep(0.86, 1.3, uWeight * pow(1.0 + sqrt(uPartner.w / uWeight), 2.0) / apart);
-  float beyond = max(0.0, saddle - dot(p, axis)) / (uWeight + uPartner.w);
+  float beyond = abs(saddle - dot(p, axis)) / (uWeight + uPartner.w);
   return vec4(p, open * exp(-9.0 * beyond * beyond - 3.4 * beyond));
 }
 
@@ -74,11 +74,15 @@ void main() {
 const surfaceFragment = /* glsl */ `
 ${NOISE_GLSL}
 uniform float uTime, uScale, uChurn, uContrast, uSpots, uGain, uSeed;
-uniform vec3 uCool, uWarm, uHot, uShared;
+uniform vec3 uCool, uWarm, uHot;
 varying vec3 vNormalObject;
 varying vec3 vNormalView;
 varying vec3 vToEye;
 varying vec4 vNeck;
+uniform vec3 uCool2, uWarm2, uHot2;
+uniform float uGain2, uFirst;
+/** The turn of the pair, where its middle is, how large it is, and how mixed its gas. */
+uniform vec4 uPair;
 void main() {
   vec3 p = normalize(vNormalObject) * uScale + uSeed;
   float t = uTime * 0.05;
@@ -110,26 +114,48 @@ void main() {
   heat -= spot * uSpots;
 
   heat = mix(0.52, heat, uContrast);
-  // Both stars read the same noise at the neck, so that no seam shows there.
-  if (vNeck.w > 0.0) {
-    float mixing = fbm(vNeck.xyz * 3.4 + vec3(0.0, uTime * 0.35, 0.0));
-    heat = mix(heat, 0.1 + 1.25 * mixing, min(1.0, 1.4 * vNeck.w));
+  vec3 cool = uCool, warm = uWarm, hot = uHot;
+  float gain = uGain;
+  if (uPair.z > 0.0) {
+    // Seen from the turning pair. Both stars ask the same questions about the same
+    // place, so where one surface ends the other goes on.
+    float c = cos(uPair.x), s = sin(uPair.x);
+    vec3 at = vec3(c * vNeck.x - s * vNeck.z, vNeck.y, s * vNeck.x + c * vNeck.z) / uPair.z;
+    // The middle turns faster than the outside, and winds up both gases together.
+    float wind = 5.0 * uPair.w * exp(-1.6 * dot(at.xz, at.xz));
+    c = cos(wind); s = sin(wind);
+    vec3 wound = vec3(c * at.x - s * at.z, at.y, s * at.x + c * at.z);
+    vec3 eddy = wound * vec3(2.3, 3.4, 2.3) + vec3(0.0, uTime * 0.22, 3.7);
+    float curl = fbm(eddy);
+    float swirl = fbm(eddy * 1.7 + curl * 2.4);
+    float border = wound.x - uPair.y / uPair.z + uPair.w * (2.6 * (swirl - 0.5) + 1.1 * (curl - 0.5));
+    float first = smoothstep(-1.0, 1.0, border / (0.06 + 0.2 * uPair.w));
+    float own = mix(1.0 - first, first, uFirst);
+    cool = mix(uCool2, cool, own);
+    warm = mix(uWarm2, warm, own);
+    hot = mix(uHot2, hot, own);
+    gain = mix(uGain2, gain, own);
+    // Streams that rub against each other heat up along their border.
+    float threads = pow(ridge(fbm(eddy * 2.6 + swirl * 2.0)), 5.0);
+    float shared = 0.4 + 2.4 * (fbm(eddy * 3.6 + curl * 2.0) - 0.5) + 1.3 * (swirl - 0.5) + 0.3 * threads;
+    float joined = max(smoothstep(0.0, 0.7, uPair.w), min(1.0, 1.4 * vNeck.w));
+    heat = mix(heat, shared, joined);
+    heat += joined * 0.3 * exp(-40.0 * border * border);
   }
-  vec3 color = mix(uCool, uWarm, smoothstep(0.12, 0.52, heat));
-  color = mix(color, uHot, smoothstep(0.5, 0.95, heat));
+  vec3 color = mix(cool, warm, smoothstep(0.12, 0.52, heat));
+  color = mix(color, hot, smoothstep(0.5, 0.95, heat));
   float power = mix(0.34, 1.25, smoothstep(0.16, 0.9, heat));
   power += 1.5 * pow(smoothstep(0.58, 1.0, heat), 2.0);
 
   // The edge of a star shows its higher, cooler layers.
   float mu = clamp(dot(normalize(vNormalView), normalize(vToEye)), 0.0, 1.0);
   float limb = 1.0 - 0.6 * (1.0 - pow(mu, 0.7));
-  color = mix(uCool, color, smoothstep(-0.1, 0.6, mu));
-  color = mix(color, uShared, min(1.0, 1.25 * vNeck.w));
+  color = mix(cool, color, smoothstep(-0.1, 0.6, mu));
   // Detail smears out at grazing angles, where we look through more plasma.
   power = mix(1.0, power, smoothstep(0.0, 0.45, mu));
   // A thin hot layer keeps the silhouette luminous even over a bright corona.
   float rim = 1.0 - smoothstep(0.0, 0.23, mu);
-  gl_FragColor = vec4((color * power * limb + uHot * rim * 0.36) * uGain * (1.0 + 0.7 * vNeck.w), 1.0);
+  gl_FragColor = vec4((color * power * limb + hot * rim * 0.36) * gain * (1.0 + 0.45 * vNeck.w), 1.0);
 }`;
 
 const coronaVertex = /* glsl */ `
@@ -197,6 +223,8 @@ export class StarBody {
   readonly #corona: ShaderMaterial;
   readonly #sphere: Mesh;
   readonly #halo: Mesh;
+  /** Two close stars always show each other the same side. */
+  spin = 0;
 
   constructor(noise: Data3DTexture) {
     const color = () => ({ value: new Color(1, 1, 1) });
@@ -215,8 +243,14 @@ export class StarBody {
         uCool: color(),
         uWarm: color(),
         uHot: color(),
-        uShared: color(),
+        uCool2: color(),
+        uWarm2: color(),
+        uHot2: color(),
+        uGain2: { value: 1 },
+        uFirst: { value: 1 },
+        uPair: { value: new Vector4() },
         uWeight: { value: 0 },
+        uWhole: { value: 0 },
         uPartner: { value: new Vector4() },
       },
     });
@@ -253,14 +287,47 @@ export class StarBody {
     this.#uniform(this.#corona, 'uSeed').value = seed;
   }
 
-  /** Bends the surface towards a companion, `offset` away. A weight of 0 frees the star. */
-  bond(weight: number, offset?: Vector3, partner = 0, shared?: Rgb) {
-    const { uWeight, uPartner, uShared } = this.#surface.uniforms;
+  /**
+   * Bends the surface towards a companion, `offset` away. A weight of 0 frees the star.
+   * It draws its own `part` of the shared surface, or all of it, or nothing.
+   */
+  bond(weight: number, offset?: Vector3, partner = 0, part: 'half' | 'whole' | 'nothing' = 'half') {
+    this.#sphere.visible = part !== 'nothing';
+    const { uWhole, uWeight, uPartner, uPair } = this.#surface.uniforms;
     if (uWeight) uWeight.value = weight;
+    if (uWhole) uWhole.value = part === 'whole' ? 1 : 0;
     if (offset) uPartner?.value.set(offset.x, offset.y, offset.z, partner);
-    if (shared) uShared?.value.setRGB(...shared);
+    if (weight === 0) uPair?.value.set(0, 0, 0, 0);
     // The bounding sphere knows nothing of the new shape.
     this.#sphere.frustumCulled = weight === 0;
+  }
+
+  /**
+   * Shares the gas of two stars that touch. `turn` is the angle of the pair, `middle`
+   * where one star ends and the other begins, from the first one to the second, and
+   * `mixed`, from 0 to 1, how far their gases have wound into each other.
+   */
+  static blend(
+    first: StarBody,
+    second: StarBody,
+    turn: number,
+    middle: number,
+    size: number,
+    mixed: number,
+  ) {
+    for (const [star, other] of [
+      [first, second],
+      [second, first],
+    ] as const) {
+      const mine = star.#surface.uniforms;
+      const theirs = other.#surface.uniforms;
+      mine.uPair?.value.set(turn, middle, size, mixed);
+      if (mine.uFirst) mine.uFirst.value = star === first ? 1 : 0;
+      if (mine.uGain2) mine.uGain2.value = theirs.uGain?.value;
+      mine.uCool2?.value.copy(theirs.uCool?.value);
+      mine.uWarm2?.value.copy(theirs.uWarm?.value);
+      mine.uHot2?.value.copy(theirs.uHot?.value);
+    }
   }
 
   #uniform(material: ShaderMaterial, name: string) {
@@ -278,7 +345,7 @@ export class StarBody {
     const tremble = state.implosion > 0 ? Math.sin(clock * 60) * 0.02 * state.implosion : 0;
 
     this.#sphere.scale.setScalar(radius * (1 + tremble));
-    this.#sphere.rotation.y = clock * lerp(0.05, 0.012, swollen);
+    this.#sphere.rotation.y = this.spin + clock * lerp(0.05, 0.012, swollen);
     const surface = this.#surface.uniforms;
     const set = (material: typeof surface, name: string, value: number) => {
       const uniform = material[name];

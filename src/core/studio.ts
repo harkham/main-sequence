@@ -173,7 +173,7 @@ export function collisionResult(a: StarState, b: StarState) {
 
 /** Where the pair starts from, in units of the scene. */
 export const SEPARATION = 4.4;
-/** Second of the first contact. */
+/** Second when a star passes closest to the hole that tears it apart. */
 export const TOUCH = 7;
 
 /** Seconds of orbit gone by. The last two before contact play in slow motion. */
@@ -221,6 +221,65 @@ export function orbit(
     path,
     winding,
     plunge,
+    left: separation * share,
+    right: -separation * (1 - share),
+  };
+}
+
+/** Second of the first contact, for bodies that merge. Stars then waltz inside one envelope. */
+export const touchOf = (end: Outcome) =>
+  end === 'Stellar merger' || end === 'Core collapse' ? 5.6 : 6.5;
+
+/** Radians per second: the calm orbit, and the fastest turn that the eye still follows. */
+const CALM = 0.42;
+const FRANTIC = 12;
+/** Steps of the spiral for each second. */
+const FINE = 120;
+
+let known: { key: string; angles: Float64Array } | undefined;
+
+/** Never slower: the closer they are, the faster they turn, as Kepler says. */
+function turned(key: string, apart: (t: number) => number): Float64Array {
+  if (known?.key === key) return known.angles;
+  const angles = new Float64Array(IMPACT * FINE + 1);
+  for (let i = 1; i < angles.length; i++) {
+    const t = (i - 0.5) / FINE;
+    const kepler = CALM * (SEPARATION / Math.max(apart(t), 0.05)) ** 1.5;
+    // The film is short, so the fall starts with a push.
+    const speed = kepler * (1 + 1.3 * smoothstep(0, 3, t));
+    angles[i] = (angles[i - 1] ?? 0) + (speed - CALM) / (1 + (speed - CALM) / FRANTIC) / FINE;
+  }
+  known = { key, angles };
+  return angles;
+}
+
+/**
+ * Two bodies that merge. They keep closing in without a pause, from the calm orbit to
+ * the last moment, and are `contact` apart at the second `touch`.
+ */
+export function inspiral(
+  a: number,
+  b: number,
+  seconds: number,
+  collision: number,
+  contact: number,
+  touch: number,
+) {
+  const t = clamp(collision, 0, IMPACT);
+  const gone = (x: number) => (x / IMPACT) ** 1.35;
+  const near = clamp(contact, 0.4, 3.2);
+  const power = Math.log(near / SEPARATION) / Math.log(1 - gone(touch));
+  const apart = (x: number) => SEPARATION * (1 - gone(x)) ** power;
+  const angles = turned(`${near} ${touch}`, apart);
+  const step = Math.min(Math.floor(t * FINE), angles.length - 2);
+  const from = angles[step] ?? 0;
+  const turn = from + ((angles[step + 1] ?? from) - from) * (t * FINE - step);
+  const separation = t >= IMPACT ? 0 : apart(t);
+  const share = b / (a + b);
+  return {
+    angle: (seconds + t) * CALM + turn,
+    separation,
+    plunge: smoothstep(IMPACT - 1, IMPACT, t),
     left: separation * share,
     right: -separation * (1 - share),
   };

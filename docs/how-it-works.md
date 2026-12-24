@@ -104,13 +104,13 @@ Meteor trails reconstruct activity from weekly totals. Busy weeks are bundled to
 
 What happens depends on what both projects have become, and on their commits put together:
 
-| The pair                                 | The encounter                                                                               | Try              |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------- |
-| Two stars, under 40,000 commits together | They share one envelope, then burst into two lobes and a ring. A heavier star is left       | React × Svelte   |
-| Two stars, or a star and a pulsar, above | The merged star cannot hold itself up: supernova, then black hole                           | React × Atom     |
-| Two pulsars                              | A kilonova, golden around the waist, with two jets                                          | AngularJS × Atom |
-| A star and a black hole                  | The star is drawn into a thread that feeds the disc                                         | Linux × React    |
-| Two black holes                          | Nothing burns. The two shadows merge, and gravitational waves bend the picture on their way | Linux × VS Code  |
+| The pair                                 | The encounter                                                                                        | Try              |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------- |
+| Two stars, under 40,000 commits together | They circle faster and faster, wind up their gas in one envelope, then burst. A heavier star is left | React × Svelte   |
+| Two stars, or a star and a pulsar, above | The merged star cannot hold itself up: supernova, then black hole                                    | React × Atom     |
+| Two pulsars                              | A kilonova, golden around the waist, with two jets                                                   | AngularJS × Atom |
+| A star and a black hole                  | The star is drawn into a thread that feeds the disc                                                  | Linux × React    |
+| Two black holes                          | Nothing burns. The two shadows merge, and gravitational waves bend the picture on their way          | Linux × VS Code  |
 
 ## What is true, and what is not
 

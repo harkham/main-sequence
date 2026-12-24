@@ -509,6 +509,107 @@ void main() {
   }
 }
 
+/** How far from the centre the arms are drawn. */
+const ARMS = 6.4;
+/** Seconds of lost gas to remember. */
+export const TRAIL = 5.5;
+
+const armsFragment = /* glsl */ `
+${NOISE_GLSL}
+uniform vec4 uPast[${MEMORY}];
+uniform float uFlow[${MEMORY}];
+uniform float uTime, uFade;
+uniform vec3 uFirst, uSecond, uCold;
+varying vec2 vPlace;
+
+/** What one star has lost, at the distance r, in the direction \`angle\`. */
+vec3 arm(float r, float angle, float side, vec3 hot) {
+  float lag = 0.0, at = 0.0, reach = 0.0, flow = 0.0, source = 0.0;
+  // Which moment sent its gas here? The star was not at the same distance then.
+  for (int k = 0; k < 3; k++) {
+    int i = min(int(at), ${MEMORY - 2});
+    vec4 then = mix(uPast[i], uPast[i + 1], at - float(i));
+    flow = mix(uFlow[i], uFlow[i + 1], at - float(i));
+    reach = mix(then.y, then.z, side);
+    source = then.x;
+    lag = max(0.0, (r - reach * 0.86) / 0.74);
+    at = min(lag / ${TRAIL}, 1.0) * ${MEMORY - 1}.0;
+  }
+  float off = angle - source - side * 3.14159265 + 0.3 * lag / (1.0 + lag);
+  off -= 6.2831853 * floor(off / 6.2831853 + 0.5);
+  float wide = 0.26 + 0.46 * lag;
+  float across = off * r / wide;
+  float gas = exp(-across * across);
+  if (gas * flow < 0.004) return vec3(0.0);
+  // The noise travels with the gas.
+  vec3 p = vec3(off * r * 2.2, (uTime - lag) * 4.2, side * 9.0 + lag * 0.35);
+  float soft = fbm(p);
+  float threads = pow(ridge(fbm(p * 1.9 + soft * 2.2)), 4.0);
+  float body = gas * (0.03 + 1.5 * smoothstep(0.42, 0.78, soft) + 1.1 * threads * soft);
+  vec3 color = mix(hot, uCold, smoothstep(0.2, 2.3, lag + soft - 0.5));
+  return color * body * flow * smoothstep(0.72 * reach, 0.96 * reach, r) * exp(-0.72 * lag) * (1.0 - smoothstep(4.6, ${ARMS}, r));
+}
+
+void main() {
+  float r = length(vPlace);
+  if (r > ${ARMS}) discard;
+  float angle = atan(-vPlace.y, vPlace.x);
+  gl_FragColor = vec4((arm(r, angle, 0.0, uFirst) + arm(r, angle, 1.0, uSecond)) * uFade, 1.0);
+}`;
+
+/** The same loss as Spray, seen as gas: one arm for each star, wound by their orbit. */
+export class Arms {
+  readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
+  readonly #u = {
+    uTime: { value: 0 },
+    uFade: { value: 0 },
+    uFirst: { value: new Color() },
+    uSecond: { value: new Color() },
+    uCold: { value: new Color() },
+  };
+
+  constructor(noise: Data3DTexture, { past, flow }: Spray) {
+    const geometry = new PlaneGeometry(2 * ARMS, 2 * ARMS);
+    geometry.rotateX(-Math.PI / 2);
+    this.mesh = new Mesh(
+      geometry,
+      new ShaderMaterial({
+        ...additive,
+        side: DoubleSide,
+        uniforms: {
+          uNoise: { value: noise },
+          uPast: { value: past },
+          uFlow: { value: flow },
+          ...this.#u,
+        },
+        vertexShader: /* glsl */ `
+varying vec2 vPlace;
+void main() {
+  vPlace = position.xz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+        fragmentShader: armsFragment,
+      }),
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+  }
+
+  update(time: number, fade: number, first: Rgb, second: Rgb, cold: Rgb) {
+    this.mesh.visible = fade > 0.004;
+    this.#u.uTime.value = time;
+    this.#u.uFade.value = fade;
+    this.#u.uFirst.value.setRGB(...first);
+    this.#u.uSecond.value.setRGB(...second);
+    this.#u.uCold.value.setRGB(...cold);
+  }
+
+  dispose() {
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
+}
+
 /**
  * Bends the finished picture. An explosion sends one ring through it. Two black
  * holes send waves for as long as they circle each other: twice the frequency of

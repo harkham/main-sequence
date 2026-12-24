@@ -19,16 +19,27 @@ import { hash, random } from '../core/random.ts';
 import { gatherSeconds, scattered } from '../core/stargazers.ts';
 import {
   collisionResult,
-  elapsed,
   envelope,
   IMPACT,
+  inspiral,
   mergedDisc,
   type Outcome,
   orbit,
   TOUCH,
+  touchOf,
 } from '../core/studio.ts';
 import type { Contributor } from '../core/types.ts';
-import { burst, Fireball, MEMORY, ShockLens, Spray, Streaks, Wave } from './collision.ts';
+import {
+  Arms,
+  burst,
+  Fireball,
+  MEMORY,
+  ShockLens,
+  Spray,
+  Streaks,
+  TRAIL,
+  Wave,
+} from './collision.ts';
 import { displayRadius, holeRadius, type Rgb, swarmAround } from './direction.ts';
 import { Lens } from './lens.ts';
 import { NOISE_GLSL } from './noise.ts';
@@ -148,8 +159,6 @@ const LEANS: readonly [Lean, Lean] = [
   { open: 0.3, side: 0.34, turn: 0 },
   { open: 0.3, side: -0.34, turn: 0 },
 ];
-/** Seconds of lost gas to remember. */
-const TRAIL = 5.5;
 
 /** An independent camera keeps the visitor's original orbit intact. */
 export class Observatory {
@@ -165,6 +174,7 @@ export class Observatory {
   readonly #streaks = new Streaks();
   readonly #wave: Wave;
   readonly #spray = new Spray();
+  readonly #arms: Arms;
   readonly #pulsar = new Pulsar();
   readonly shock = new ShockLens();
   readonly #first = new Vector3();
@@ -183,6 +193,7 @@ export class Observatory {
     this.#lens = new Lens(noise, sky, small ? 90 : 120, SKY_GAIN);
     this.#fireball = new Fireball(noise, small ? 44 : 64);
     this.#wave = new Wave(noise);
+    this.#arms = new Arms(noise, this.#spray);
     // Jets leave along the axis of the orbit, or nearly.
     this.#pulsar.tilt = 0.11;
     this.group.add(
@@ -195,6 +206,7 @@ export class Observatory {
       this.#streaks.mesh,
       this.#wave.mesh,
       this.#spray.points,
+      this.#arms.mesh,
       this.#pulsar.group,
     );
   }
@@ -237,6 +249,7 @@ export class Observatory {
       this.#streaks.mesh,
       this.#wave.mesh,
       this.#spray.points,
+      this.#arms.mesh,
       this.#pulsar.group,
     ])
       item.visible = false;
@@ -291,12 +304,14 @@ export class Observatory {
     // A slow turn around the pair, low over the orbit when they meet.
     const yaw = (t: number) => 0.34 * Math.sin(0.3 * t) + 0.035 * Math.max(0, t - IMPACT);
     const contact = extent(a) + extent(b);
-    // Stars meet side by side. A torn star passes in front, where its stream shows best.
-    const aim = tidal ? yaw(TOUCH) - 2.35 - (leads ? Math.PI : 0) : yaw(TOUCH) + 0.32;
-    const period = tidal ? 2 * Math.PI : Math.PI;
-    const at = (t: number) =>
-      orbit(a.mass, b.mass, seconds + Math.min(0, t), t, contact, aim, period);
-    const now = at(time);
+    // A torn star passes in front, where its stream shows best.
+    const aim = yaw(TOUCH) - 2.35 - (leads ? Math.PI : 0);
+    const torn = tidal
+      ? orbit(a.mass, b.mass, seconds, time, contact, aim, 2 * Math.PI)
+      : undefined;
+    const touch = touchOf(end);
+    const at = (t: number) => inspiral(a.mass, b.mass, seconds + Math.min(0, t), t, contact, touch);
+    const now = torn ?? at(time);
     const { angle, separation, plunge } = now;
 
     const inwards = smoothstep(0, 6.8, time);
@@ -332,10 +347,10 @@ export class Observatory {
     const side = (position: Vector3) => this.#offset.copy(position).project(this.camera).x;
     view.orbit = { separation, sides: [side(first), side(second)] };
     if (gravity) this.#merge(a, b, body, time, clock, separation, plunge);
-    else if (tidal)
-      this.#tear(leads ? a : b, leads ? b : a, body, time, clock, now, leads, other, life);
-    else if (age < 0) this.#touch(a, b, time, clock, separation, peak, life, view);
-    else this.#explode(end, body, age, clock, h, seed, yaw(time));
+    else if (torn)
+      this.#tear(leads ? a : b, leads ? b : a, body, time, clock, torn, leads, other, life);
+    else if (age < 0) this.#touch(a, b, time, clock, now, touch, peak, life, view);
+    else this.#explode(end, body, age, clock, h, seed, yaw(time), angle);
 
     this.#crowd([a, b], body, [life.history.stars, view.stars], collision, clock);
     if (collision === null) {
@@ -348,12 +363,20 @@ export class Observatory {
     } else {
       if (!gravity && !tidal) {
         const [, warm, hot] = starColors(a.temperature > b.temperature ? a : b);
-        this.#remember(at, time, extent(a), extent(b));
+        this.#remember(at, time, touch, extent(a), extent(b));
+        const cold: Rgb = kilo ? [0.32, 0.36, 1.3] : [1.1, 0.42, 0.14];
+        this.#arms.update(
+          time,
+          (kilo ? 1.1 : 0.8) * smoothstep(0.8, 3, time) * Math.exp(-after * 1.5),
+          starColors(a)[1],
+          starColors(b)[1],
+          cold,
+        );
         this.#spray.update(
           smoothstep(0.8, 3, time) * Math.exp(-after * 0.6) * (kilo ? 1.5 : 1),
           (17 * ratio * h) / 700,
           between(warm, hot),
-          kilo ? [0.32, 0.36, 1.3] : [1.1, 0.42, 0.14],
+          cold,
         );
       }
       if (!reduced) {
@@ -410,21 +433,22 @@ export class Observatory {
     });
   }
 
-  /** Two stars, down to the moment when nothing separates them any more. */
+  /** Two stars, then one envelope around two cores, until nothing separates them any more. */
   #touch(
     a: StarState,
     b: StarState,
     time: number,
     clock: number,
-    separation: number,
+    { angle, separation, left }: ReturnType<typeof inspiral>,
+    touch: number,
     peak: number,
     life: Life,
     view: Extract<SpecialView, { kind: 'binary' }>,
   ) {
     const sizes = [extent(a), extent(b)] as const;
-    const { weights } = envelope(...sizes, separation);
-    const shared = between(starColors(a)[2], starColors(b)[2]);
-    const heat = 0.3 * smoothstep(2, 7, time) + peak * 1.6;
+    const { weights, neck } = envelope(...sizes, separation);
+    const mixed = smoothstep(touch - 0.5, IMPACT - 0.4, time);
+    const heat = 0.2 * smoothstep(2, touch, time) - 0.1 * mixed + peak * 1.6;
     const from = [this.#first, this.#second] as const;
     for (const i of [0, 1] as const) {
       const star = i ? this.#b : this.#a;
@@ -435,9 +459,14 @@ export class Observatory {
       star.group.updateMatrixWorld();
       star.seed = (hash(i ? view.other : life.history.repo) % 1000) / 10;
       const towards = this.#offset.copy(from[1 - i] as Vector3).sub(from[i]);
-      star.bond(weights[i], towards, weights[1 - i], shared);
+      const leads = (i === 0) === weights[0] >= weights[1];
+      const part = mixed < 0.75 || neck < 1.2 ? 'half' : leads ? 'whole' : 'nothing';
+      star.bond(weights[i], towards, weights[1 - i], part);
+      star.spin = angle;
       star.update(state, size, heat, clock, this.camera);
     }
+    const middle = left - separation / (1 + Math.sqrt(weights[1] / weights[0]));
+    StarBody.blend(this.#a, this.#b, angle, middle, weights[0] + weights[1], mixed);
   }
 
   #explode(
@@ -448,6 +477,7 @@ export class Observatory {
     h: number,
     seed: number,
     yaw: number,
+    turn: number,
   ) {
     const hole = body.remnant === 'black-hole';
     const size = hole ? horizon(body) : extent(body);
@@ -464,6 +494,8 @@ export class Observatory {
       star.group.visible = true;
       star.group.position.set(0, 0, 0);
       star.bond(0);
+      // It inherits the spin of the pair, and loses it to the gas around.
+      star.spin = turn + 7 * (1 - Math.exp(-age * 0.8));
       // Falling into each other heated the gas. It swells, then settles.
       const swell = body.remnant ? 0 : 0.4 * Math.exp(-age * 0.9);
       star.update(body, size * (1 + swell), 1.4 * Math.exp(-age * 0.8), clock, this.camera);
@@ -595,13 +627,19 @@ export class Observatory {
   }
 
   /** Where the outer sides of both stars were, for the gas that left them. */
-  #remember(at: (t: number) => ReturnType<typeof orbit>, time: number, a: number, b: number) {
-    const now = elapsed(time);
+  #remember(
+    at: (t: number) => ReturnType<typeof inspiral>,
+    time: number,
+    touch: number,
+    a: number,
+    b: number,
+  ) {
     for (let i = 0; i < MEMORY; i++) {
       const t = time - (TRAIL * i) / (MEMORY - 1);
       const then = at(t);
-      this.#spray.past[i]?.set(then.angle, then.left + a, b - then.right, now - elapsed(t));
-      this.#spray.flow[i] = t > IMPACT ? 0 : smoothstep(0.6, 5, t);
+      this.#spray.past[i]?.set(then.angle, then.left + a, b - then.right, time - t);
+      this.#spray.flow[i] =
+        t > IMPACT ? 0 : smoothstep(0.6, touch, t) * (1 + smoothstep(touch, IMPACT, t));
     }
   }
 
@@ -621,6 +659,7 @@ export class Observatory {
     this.#streaks.update('Core collapse', 0, 0);
     this.#wave.update(0.01, 0.005, seed, [0, 0, 0]);
     this.#spray.update(0.005, 0, [0, 0, 0], [0, 0, 0]);
+    this.#arms.update(0, 0.005, [0, 0, 0], [0, 0, 0], [0, 0, 0]);
     this.#pulsar.update(0.0011, 0);
     this.shock.pass.enabled = true;
   }
@@ -636,6 +675,7 @@ export class Observatory {
       this.#streaks,
       this.#wave,
       this.#spray,
+      this.#arms,
       this.#pulsar,
     ])
       item.dispose();

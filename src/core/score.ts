@@ -20,7 +20,15 @@ import { FLIGHT, type ProfileStory, RETURN, type Scene, sceneAt, TITLE } from '.
 import { hash } from './random.ts';
 import { flashOfLight, replayAt, replayLight, replayTiming } from './replay.ts';
 import { gatherSeconds, NOTICE, scattered } from './stargazers.ts';
-import { collisionResult, IMPACT, mergedDisc, type Outcome, SEPARATION, TOUCH } from './studio.ts';
+import {
+  collisionResult,
+  IMPACT,
+  mergedDisc,
+  type Outcome,
+  SEPARATION,
+  TOUCH,
+  touchOf,
+} from './studio.ts';
 
 /** The continuous sounds in a scene. Filter cutoffs are in hertz. */
 export interface Mix {
@@ -466,7 +474,7 @@ export function clashCues(end: Outcome): Cue[] {
     default:
       return [
         { ...riser, level: 0.45 },
-        { at: TOUCH - 0.3, sound: 'ignite', level: 0.5, rate: 0.7 },
+        { at: touchOf(end) - 0.3, sound: 'ignite', level: 0.5, rate: 0.7 },
         { at: IMPACT, sound: 'boom', level: 0.34, rate: 0.85 },
         { at: IMPACT + 1.6, sound: 'ignite', level: 0.7 },
       ];

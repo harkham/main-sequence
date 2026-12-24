@@ -6,13 +6,16 @@ import {
   envelope,
   FINISH,
   IMPACT,
+  inspiral,
   orbit,
   outcome,
   pairAt,
   project,
   projectionStart,
+  SEPARATION,
   summary,
   TOUCH,
+  touchOf,
 } from '../src/core/studio.ts';
 import { WEEK } from '../src/core/types.ts';
 import { demoStar } from '../src/github/demo.ts';
@@ -79,6 +82,28 @@ describe('repository studio', () => {
       }
     }
     expect(elapsed(TOUCH) - elapsed(TOUCH - 0.1)).toBeLessThan(0.03);
+  });
+  it('turns two merging bodies faster and faster, without a pause before they meet', () => {
+    for (const contact of [0.4, 1.2, 2.3, 3.2]) {
+      for (const touch of [touchOf('Stellar merger'), touchOf('Kilonova')]) {
+        const at = (t: number) => inspiral(3, 5, 12.9, t, contact, touch);
+        expect(at(0).angle).toBeCloseTo(12.9 * 0.42);
+        expect(at(0).separation).toBeCloseTo(SEPARATION);
+        expect(at(touch).separation).toBeCloseTo(contact);
+        expect(at(IMPACT).separation).toBe(0);
+        const step = 0.05;
+        let speed = 0;
+        for (let t = step; t <= IMPACT; t += step) {
+          const [before, now] = [at(t - step), at(t)];
+          expect(now.angle - before.angle).toBeGreaterThan(speed - 1e-6);
+          expect(now.separation).toBeLessThan(before.separation);
+          expect(now.left * 3 + now.right * 5).toBeCloseTo(0);
+          speed = now.angle - before.angle;
+        }
+        // At least ten times faster than the calm orbit.
+        expect(speed / step).toBeGreaterThan(4.2);
+      }
+    }
   });
   it('joins two stars in one surface that keeps their sizes', () => {
     const far = envelope(1, 0.6, 40);

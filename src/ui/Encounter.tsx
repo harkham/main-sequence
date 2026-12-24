@@ -1,6 +1,6 @@
 import { formatMass, plural } from '../core/format.ts';
 import type { StarState } from '../core/life.ts';
-import { collisionResult, FINISH, IMPACT, type Outcome } from '../core/studio.ts';
+import { collisionResult, FINISH, IMPACT, type Outcome, touchOf } from '../core/studio.ts';
 
 const beats: Record<Outcome, [string, string, string]> = {
   'Stellar merger': ['A bridge of plasma', 'The envelopes collide', 'A new star ignites'],
@@ -29,8 +29,17 @@ export function Encounter({ pair, names, time, paused, onSeek, onToggle, onReset
   const { end, name, body } = collisionResult(...pair);
   const [approach, impact, after] = beats[end];
   const final = time >= FINISH - 3;
+  const stars = end === 'Stellar merger' || end === 'Core collapse';
   const phase =
-    time < 3.5 ? 'Decaying orbit' : time < IMPACT ? approach : time < IMPACT + 1.6 ? impact : after;
+    time < 3.5
+      ? 'Decaying orbit'
+      : stars && time > touchOf(end) + 0.4 && time < IMPACT
+        ? 'One envelope, two cores'
+        : time < IMPACT
+          ? approach
+          : time < IMPACT + 1.6
+            ? impact
+            : after;
   const action =
     time >= FINISH ? 'Replay collision' : paused ? 'Play collision' : 'Pause collision';
   return (
