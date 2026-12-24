@@ -3,6 +3,7 @@ import { formatCount, plural } from '../core/format.ts';
 import { type Directory, encodePath, type Galaxy, joinPath } from '../github/explore.ts';
 import { anticipate } from '../github/source.ts';
 import { GalaxyDisc } from './GalaxyDisc.tsx';
+import { GitHubStars } from './GitHubStars.tsx';
 import { anchor } from './labels.ts';
 import { type Body, colourOf, drawMap, mapLabels, mapLayout } from './skyMap.ts';
 import { useStore } from './store.ts';
@@ -17,7 +18,7 @@ function bytes(n: number) {
 
 function summary(body: Body, shallow: boolean) {
   if (body.kind === 'repo')
-    return `${body.language ?? 'No language'} · ${plural(body.stars, 'star')}`;
+    return `${body.language ?? 'No language'} · ${plural(body.stars, 'GitHub star')}`;
   if (body.kind === 'submodule') return 'Submodule';
   if (body.kind === 'folder')
     return shallow ? 'Folder' : `${plural(body.files, 'file')} · ${bytes(body.size)}`;
@@ -254,11 +255,13 @@ export function Explorer({ view }: { view: Exploration }) {
                   {item.kind === 'folder' && '/'}
                 </span>
                 <small>
-                  {item.kind === 'repo'
-                    ? `★ ${formatCount(item.stars)}`
-                    : item.kind === 'folder' && !shallow
-                      ? plural(item.files, 'file')
-                      : summary(item, shallow)}
+                  {item.kind === 'repo' ? (
+                    <GitHubStars count={item.stars} />
+                  ) : item.kind === 'folder' && !shallow ? (
+                    plural(item.files, 'file')
+                  ) : (
+                    summary(item, shallow)
+                  )}
                 </small>
                 {galaxy && <span className="sr-only"> · {destinations[destination]}</span>}
               </button>

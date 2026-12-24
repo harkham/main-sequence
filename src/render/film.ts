@@ -21,18 +21,28 @@ import {
 } from 'three';
 import type { Life, StarState } from '../core/life.ts';
 import { clamp, smoothstep } from '../core/physics.ts';
-import { type ProfileStory, RETURN } from '../core/profile.ts';
+import { type ProfileStory, RETURN, type Scene as Visit } from '../core/profile.ts';
 import { hash } from '../core/random.ts';
-import { replayAt } from '../core/replay.ts';
+import { replayAt, replayTiming } from '../core/replay.ts';
+import { gazersAt, NOTICE } from '../core/stargazers.ts';
 import { BlackHole } from './black-hole.ts';
 import { Blast } from './blast.ts';
-import { blastAt, flareAt, flashAt, gasAt, holeRadius, starCentre } from './direction.ts';
+import {
+  blastAt,
+  flareAt,
+  flashAt,
+  gasAt,
+  holeRadius,
+  starCentre,
+  swarmRadius,
+} from './direction.ts';
 import { Galaxy } from './galaxy.ts';
 import { Gas } from './gas.ts';
 import { chart, FIELD_OF_VIEW, plotJourney } from './journey.ts';
 import { languageColor } from './languages.ts';
 import { createNoiseTexture } from './noise.ts';
 import { PlanetSystem } from './planets.ts';
+import { replayFeast } from './plunge.ts';
 import {
   blastOf,
   burstOf,
@@ -46,6 +56,8 @@ import { Pulsar } from './pulsar.ts';
 import { Quality } from './quality.ts';
 import { BrightStars, bakeSky, SKY_GAIN } from './sky.ts';
 import { StarBody } from './star.ts';
+import { Streams } from './streams.ts';
+import { Swarm } from './swarm.ts';
 
 const HIGHEST_RATIO = 1.5;
 const BLOOM = 0.85;
@@ -72,10 +84,12 @@ export class Film {
   readonly #star: StarBody;
   readonly #gas: Gas;
   readonly #planets: PlanetSystem;
+  readonly #streams = new Streams();
   readonly #hole: BlackHole;
   readonly #pulsar = new Pulsar();
   readonly #blast = new Blast();
   readonly #stars = new BrightStars();
+  readonly #swarm = new Swarm();
   readonly #galaxy: Galaxy;
   readonly #quality = new Quality();
   readonly #highestRatio: number;
@@ -168,6 +182,8 @@ export class Film {
       this.#galaxy.group,
       this.#star.group,
       this.#planets.group,
+      this.#streams.group,
+      this.#swarm.points,
       this.#hole.mesh,
       this.#pulsar.group,
       this.#gas.layer,
@@ -209,11 +225,13 @@ export class Film {
       sky,
       this.#star,
       this.#planets,
+      this.#streams,
       this.#hole,
       this.#pulsar,
       this.#gas,
       this.#blast,
       this.#stars,
+      this.#swarm,
       this.#galaxy,
       this.#composer,
       this.#renderer,
@@ -262,6 +280,13 @@ export class Film {
     const age = scene ? time - scene.time : -9;
     const life = scene && this.lives.get(scene.project.repo);
     const state = scene && life && replayAt(scene, life, time);
+    // Open the frame with the blast, then hand the lens back to the flight.
+    if (scene && state?.remnant === 'black-hole') {
+      camera.fov +=
+        14 *
+        smoothstep(0, 5, state.ejecta) *
+        (1 - smoothstep(scene.leave, scene.leave + 0.9, time));
+    }
     const flash = state ? 0.8 * flashAt(state) : 0;
     const burst = scene && !this.#reducedMotion ? Math.max(burstOf(age), flash) : 0;
     if (burst > 0.02) {
@@ -284,18 +309,37 @@ export class Film {
     this.#star.group.visible = near;
     this.#blast.group.visible = false;
     this.#planets.group.visible = near && !!state;
+    this.#streams.group.visible = near && !!state && !this.#reducedMotion;
     this.#hole.mesh.visible = false;
     this.#pulsar.group.visible = false;
     if (look && near) {
       this.#star.seed = look.seed;
-      if (life && state) this.#replay(life, state, look, age, burst);
-      else {
+      const stars = scene?.project.stars ?? 0;
+      this.#star.stars = gazersAt(stars, age - NOTICE);
+      let around = look.radius;
+      let shadow = 0;
+      if (scene && life && state) {
+        this.#replay(scene, life, state, look, age, burst);
+        around = swarmRadius(state, replayRadius(state));
+        shadow = state.remnant === 'black-hole' ? holeRadius(state) * 2.6 : 0;
+      } else {
         this.#radius = look.radius;
         this.#star.update(starOf(look, age), look.radius, burst * 1.3, clock, camera);
         this.#blast.update(blastOf(look, age));
         this.#gas.update(gasOf(look, age), age > -0.2 ? look.radius : 0, look.seed, clock);
       }
-    } else this.#gas.update(null, 0, 0, clock);
+      this.#swarm.update({
+        stars,
+        age: age - NOTICE,
+        radius: around,
+        shadow,
+        gain: (1 - 0.9 * flash) * (1 - smoothstep(45, 90, distance)),
+        clock,
+      });
+    } else {
+      this.#swarm.points.visible = false;
+      this.#gas.update(null, 0, 0, clock);
+    }
 
     // The bright stars are the sky: they stay as far away wherever we go.
     this.#stars.points.position.copy(camera.position);
@@ -308,6 +352,7 @@ export class Film {
       camera,
       focal: this.#focal,
       wide: pose.wide,
+      lensed: this.#hole.mesh.visible,
       complete: smoothstep(this.#story.finale + 1.5, this.#story.finale + RETURN + 0.8, time),
     });
     const rush = this.#reducedMotion ? 0 : clamp(this.#velocity.length() / 160) * (1 - pose.wide);
@@ -322,21 +367,33 @@ export class Film {
   }
 
   /** The star at one moment of its life, as in the view of a repository. */
-  #replay(life: Life, state: StarState, portrait: Portrait, age: number, burst: number) {
+  #replay(
+    scene: Visit,
+    life: Life,
+    state: StarState,
+    portrait: Portrait,
+    age: number,
+    burst: number,
+  ) {
     const clock = this.#clock;
     const camera = this.#camera;
     if (this.#life !== life) {
       this.#life = life;
       this.#planets.load(life);
+      if (!this.#reducedMotion) this.#streams.load(life, replayTiming(scene, life).atWeek);
     }
     const radius = replayRadius(state);
-    this.#radius = radius;
     const now = { ...portrait, radius, temperature: state.temperature, archived: false };
     const over = state.ejecta >= 0;
     const hole = state.remnant === 'black-hole' ? holeRadius(state) : 0;
+    this.#radius = hole ? hole * 2.6 : radius;
     this.#star.update(state, radius, flareAt(life, state) + burst, clock, camera);
-    this.#planets.update(state, clock, null, camera.position);
-    this.#blast.update((age < 1.4 && blastOf(now, age)) || blastAt(life, state));
+    this.#planets.update(state, clock, null, camera.position, replayFeast(life, state));
+    if (this.#streams.group.visible) {
+      this.#streams.update(life, state, this.#planets.views(), camera.position, age, radius);
+      this.#streams.faceCamera(camera);
+    }
+    this.#blast.update(blastAt(life, state) ?? (age < 1.4 ? blastOf(now, age) : null));
     this.#hole.update(hole, hole ? smoothstep(1.2, 5, state.ejecta) : 0, state.accretion, clock);
     this.#pulsar.update(
       state.remnant === 'neutron-star' ? smoothstep(1.5, 6, state.ejecta) : 0,

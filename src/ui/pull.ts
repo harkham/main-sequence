@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { CLEAR, hasEpilogue, type Life, type StarState, stateAt } from '../core/life.ts';
+import { CLEAR, type Life, type StarState } from '../core/life.ts';
 import { clamp, lerp, smoothstep } from '../core/physics.ts';
 import { starCentre } from '../render/direction.ts';
-import { type Feast, fallAt, planetTurn } from '../render/plunge.ts';
+import { appetiteOf, type Feast, fallAt, mealOf, swallowedPlanets } from '../render/plunge.ts';
 import { pixelRatio, type Shape, Spaghetti, type Strand, type View } from '../render/spaghetti.ts';
 import { MARGIN, rasterize } from './raster.ts';
 import { prefersReducedMotion, useStore } from './store.ts';
@@ -35,20 +35,8 @@ export function slipAt(seconds: number, phase: number): number {
 /** The golden ratio never lets two neighbours slip together. */
 const phaseOf = (index: number) => (index * 0.618) % 1;
 
-/** Solar masses from which a hole does more than pull, and at which nothing resists. */
-const HUNGRY = 20;
-const INSATIABLE = 105;
 /** What is left to eat when the playback ends: the timeline, and what drives it. */
 const DESSERT = 0.2;
-
-/** 0 to 1: the share of the page that a black hole of this mass can swallow. */
-export const appetiteOf = (mass: number) => clamp((mass - HUNGRY) / (INSATIABLE - HUNGRY)) ** 0.6;
-
-/** The share it will have swallowed in the end. One that nobody feeds eats nothing. */
-export function mealOf(life: Life): number {
-  if (!life.collapse || hasEpilogue(life)) return 0;
-  return appetiteOf(stateAt(life, life.duration).mass);
-}
 
 /**
  * What the page and the engine tell each other: how much the hole has eaten, how
@@ -79,6 +67,8 @@ interface Held extends Place {
   /** 0 to 1: how close it is. */
   near: number;
   phase: number;
+  /** How far this item can slip before it covers its neighbour. */
+  slack: number;
   /** For a letter of the name, its place in the word, up to 1. Otherwise 0. */
   rank: number;
   turn: number;
@@ -105,8 +95,10 @@ const COURSES = [
   '.owner > *, .name > span, .caption > *, .readings > div, .date, .fate > *',
   '.masthead > :not(nav), .masthead nav > button',
   '.hole-size, .timeline > *',
+  // Keep both numbers readable until the last commit has arrived.
+  '.panel .star-count, .panel .commit-count',
 ];
-const SERVED = [0, 0.6, 0.88, 1];
+const SERVED = [0, 0.6, 0.88, 1, 1];
 
 /** Null for what takes no room, like what a small screen leaves out. */
 function placeOf(element: Element, rank: number, stage: DOMRect): Place | null {
@@ -145,8 +137,20 @@ function measure(before: Held[], stage: DOMRect): Held[] {
       if (!place) return [];
       const near = clamp(1.25 - (1.5 * place.distance) / reach);
       const phase = phaseOf(index);
+      const slack = siblings?.matches('.owner, .progress-line') ? 0.14 : 1;
       return [
-        { element, ...place, near, phase, rank, turn: 0, shape: STILL, grasp: null, strand: null },
+        {
+          element,
+          ...place,
+          near,
+          phase,
+          slack,
+          rank,
+          turn: 0,
+          shape: STILL,
+          grasp: null,
+          strand: null,
+        },
       ];
     });
     // The closest things fall first.
@@ -196,7 +200,6 @@ export function usePull(life: Life | null) {
   useEffect(() => {
     if (!life || prefersReducedMotion()) return;
     const meal = mealOf(life);
-    const { contributors } = life.history;
     let held: Held[] = [];
     let stage: Element | null = null;
     let measured = 0;
@@ -363,12 +366,7 @@ export function usePull(life: Life | null) {
       const result = full ? (meal > 0.999 ? 'all' : 'part') : 'none';
       if (result !== swallowed) useStore.setState({ swallowed: result });
       // The panel counts the planets that are left.
-      const lost = contributors.filter(
-        ({ firstWeek }, index) =>
-          star &&
-          firstWeek <= star.week &&
-          fallAt(eaten, planetTurn(index, contributors.length), meal) === 1,
-      ).length;
+      const lost = star ? swallowedPlanets(life, star, { eaten, meal }) : 0;
       if (lost !== lostPlanets) useStore.setState({ lostPlanets: lost });
 
       const force = grip * (1 - calm);
@@ -378,7 +376,7 @@ export function usePull(life: Life | null) {
       let glow = 0;
       for (const item of held) {
         const { element, x, y, near, phase, rank, turn } = item;
-        const slip = slipAt(seconds, phase);
+        const slip = slipAt(seconds, phase) * item.slack;
         const fall = fallAt(eaten, turn, meal);
         // The closer to letting go, the more it shakes.
         const shake = Math.sin(seconds * 53 + phase * 40) * slip ** 3 * force;

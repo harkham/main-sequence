@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { toCss } from '../core/physics.ts';
 import { starlight } from '../core/spectrum.ts';
 import { joinPath } from '../github/explore.ts';
@@ -16,7 +16,9 @@ import { useStore } from './store.ts';
 import { Timeline } from './Timeline.tsx';
 import { Voyage } from './Voyage.tsx';
 
+const StudioPanel = lazy(() => import('./Studio.tsx'));
 export function App() {
+  const studio = useStore((s) => s.studio);
   const intro = useStore((s) => s.intro);
   const exploration = useStore((s) => s.exploration);
   const flight = useStore((s) => s.flight);
@@ -51,7 +53,16 @@ export function App() {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       const { atlasOpen, intro, toggle, exploration, pending, flight } = useStore.getState();
-      if (event.key !== ' ' || atlasOpen || intro || exploration || pending || flight) return;
+      if (
+        useStore.getState().studio ||
+        event.key !== ' ' ||
+        atlasOpen ||
+        intro ||
+        exploration ||
+        pending ||
+        flight
+      )
+        return;
       if (target.closest('input, button, a, dialog')) return;
       event.preventDefault();
       toggle();
@@ -63,6 +74,7 @@ export function App() {
   return (
     <div
       className="app"
+      data-tool={studio?.tool}
       data-swallowed={swallowed}
       data-view={exploration?.mode ?? (intro ? 'intro' : 'star')}
     >
@@ -120,6 +132,21 @@ export function App() {
       )}
       {flight ? <Voyage flight={flight} /> : <Loading />}
       <Atlas />
+      {studio && (
+        <Suspense
+          fallback={
+            <button
+              className="quiet release"
+              type="button"
+              onClick={() => useStore.getState().openStudio(null)}
+            >
+              Cancel studio
+            </button>
+          }
+        >
+          <StudioPanel studio={studio} />
+        </Suspense>
+      )}
     </div>
   );
 }

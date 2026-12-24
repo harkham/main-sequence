@@ -4,7 +4,7 @@
  * it can be tested and tuned on its own.
  */
 
-import { BIRTH, type Life, type StarState } from '../core/life.ts';
+import { BIRTH, BURN, type Life, type StarState } from '../core/life.ts';
 import { blackbody, clamp, lerp, smoothstep } from '../core/physics.ts';
 import type { BlastProfile } from './blast.ts';
 
@@ -44,6 +44,13 @@ export function displayRadius(state: StarState): number {
   return lerp(size, 0.16, state.implosion) * (0.35 + 0.65 * state.ignition);
 }
 
+/** GitHub stars circle at a distance from this radius. A blast throws them back for a while. */
+export function swarmRadius(state: StarState, surface: number): number {
+  const body = state.remnant === 'black-hole' ? holeRadius(state) * 2.9 : surface;
+  const pushed = state.ejecta > 0 ? 1.5 * state.ejecta * Math.exp(1 - state.ejecta) : 0;
+  return Math.max(0.35, body) + pushed;
+}
+
 /** Aim clear of the text on the left of wide screens and below a tall sky. */
 export function starCentre(width: number, height: number) {
   return width > height
@@ -81,6 +88,20 @@ export function flareAt(life: Life, state: StarState): number {
     if (age < -0.25 || age > 4) continue;
     const rise = smoothstep(-0.25, 0.1, age);
     light += rise * Math.exp(-Math.max(0, age) * 1.5) * strength * (kind === 'nova' ? 1.5 : 0.9);
+  }
+  // The first active week after a long silence reignites the photosphere.
+  if (state.time <= BIRTH + BURN) {
+    const from = Math.max(26, state.week - (4 * life.endWeek) / BURN);
+    for (let w = Math.floor(state.week); w >= from; w--) {
+      if (!life.history.commits[w] || life.history.commits[w - 1]) continue;
+      let quiet = 1;
+      while (quiet < 26 && !life.history.commits[w - quiet - 1]) quiet++;
+      if (quiet === 26) {
+        const seconds = ((state.week - w) * BURN) / life.endWeek;
+        light += smoothstep(0, 0.35, seconds) * Math.exp(-seconds * 0.8);
+        break;
+      }
+    }
   }
   return Math.min(2, light);
 }

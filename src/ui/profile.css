@@ -180,13 +180,34 @@
   color: var(--accent);
 }
 .when {
-  font-size: clamp(1.2rem, 1.9vw, 1.9rem);
-  letter-spacing: -0.025em;
-  font-weight: 600;
+  color: #d5ddf0;
+  white-space: nowrap;
+  font-weight: 450;
 }
-.language > span {
-  display: flex;
-  align-items: center;
+.milestone:has(.replay) button {
+  margin-bottom: 0;
+}
+.replay .progress-line {
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--gutter));
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+/* The GitHub stars come first, alone and in large. Then the life of the star starts. */
+.milestone .star-count {
+  transform-origin: 0 20%;
+}
+.milestone[data-counting="true"] {
+  .star-count {
+    transform: scale(1.75);
+  }
+  .commit-count,
+  .stage-name,
+  .readings,
+  .band,
+  .language {
+    opacity: 0;
+  }
 }
 /* The life of the star, beside it. */
 .replay {
@@ -217,12 +238,6 @@
   margin-top: 14px;
   cursor: auto;
 }
-.pace {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 6px;
-  font-variant-numeric: tabular-nums;
-}
 .language .dot {
   color: var(--accent);
   margin-right: 8px;
@@ -238,20 +253,32 @@
 .recap {
   color: #d5ddf0;
 }
-.recap p:first-child {
-  font-size: clamp(1.3rem, 2vw, 2rem);
-  letter-spacing: -0.03em;
-  font-weight: 600;
-  color: white;
-  line-height: 1.2;
+.recap-numbers {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 20px clamp(22px, 3vw, 56px);
+  max-width: min(54vw, 840px);
+  font-weight: 550;
+  font-size: clamp(0.95rem, 1.5vw, 1.45rem);
+  letter-spacing: -0.02em;
 }
-.recap p:first-child b {
-  display: block;
-  font-size: clamp(4.4rem, 11vw, 11rem);
+.recap-numbers b {
+  display: flex;
+  align-items: center;
+  gap: 0.14em;
+  color: white;
+  font-size: clamp(2.6rem, 6.6vw, 7.8rem);
+  letter-spacing: -0.057em;
   font-weight: 800;
-  letter-spacing: -0.06em;
-  line-height: 0.86;
-  margin-bottom: 10px;
+  line-height: 1;
+  max-width: 100%;
+}
+.recap-numbers svg {
+  color: #ffce66;
+  width: 0.68em;
+  height: 0.68em;
+  flex: none;
 }
 .recap ul {
   margin-top: 14px;
@@ -330,11 +357,17 @@
   .milestone > :nth-child(2) {
     animation-delay: 0.08s;
   }
-  .milestone > :nth-child(3) {
+  .milestone > .language {
     animation-delay: 0.22s;
   }
-  .milestone > :nth-child(4) {
-    animation-delay: 0.32s;
+  .milestone > .replay {
+    animation-duration: 0.36s;
+  }
+  .milestone .star-count {
+    transition: transform 0.6s cubic-bezier(0.3, 0, 0.1, 1);
+  }
+  .milestone :is(.commit-count, .stage-name, .readings, .band, .language) {
+    transition: opacity 0.5s;
   }
   .recap,
   .calendar {
@@ -381,6 +414,9 @@
   .milestone {
     max-width: 100%;
   }
+  .milestone[data-counting="true"] .star-count {
+    transform: scale(clamp(1.12, calc(1.12 + (100vw - 320px) / 440px), 1.75));
+  }
   .milestone button {
     font-size: clamp(2rem, 10vw, 4.6rem);
     margin-bottom: 4px;
@@ -403,11 +439,13 @@
     height: 22px;
     margin-top: 8px;
   }
-  .recap p:first-child b {
-    display: inline;
-    font-size: 1em;
-    letter-spacing: inherit;
-    margin-right: 0.3em;
+  .recap-numbers {
+    max-width: 100%;
+    gap: 10px 24px;
+    font-size: 0.86rem;
+  }
+  .recap-numbers b {
+    font-size: clamp(1.75rem, 9vw, 3.8rem);
   }
   .recap ul {
     display: flex;
@@ -447,9 +485,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .when {
-    font-size: 1rem;
-  }
+
   .replay {
     margin-top: 8px;
   }
@@ -467,7 +503,7 @@
     height: 22px;
     margin-top: 8px;
   }
-  .recap p:first-child b {
-    font-size: 4.6rem;
+  .recap-numbers b {
+    font-size: clamp(2rem, 7vh, 4.6rem);
   }
 }

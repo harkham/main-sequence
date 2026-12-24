@@ -17,9 +17,10 @@ import {
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { Life, StarState } from '../core/life.ts';
-import { clamp, smoothstep } from '../core/physics.ts';
+import { BIRTH, type Life, type StarState } from '../core/life.ts';
+import { clamp, lerp, smoothstep } from '../core/physics.ts';
 import { hash } from '../core/random.ts';
+import { gazersAt } from '../core/stargazers.ts';
 import { BlackHole, VEIL } from './black-hole.ts';
 import { Blast } from './blast.ts';
 import {
@@ -32,16 +33,21 @@ import {
   holeRadius,
   type Rgb,
   starCentre,
+  swarmRadius,
 } from './direction.ts';
 import { Gas } from './gas.ts';
 import { languageColor } from './languages.ts';
 import { createNoiseTexture } from './noise.ts';
+import { Observatory } from './observatory.ts';
 import { PlanetSystem, type PlanetView } from './planets.ts';
 import type { Feast } from './plunge.ts';
 import { Pulsar } from './pulsar.ts';
 import { Quality } from './quality.ts';
 import { BrightStars, bakeSky, SKY_GAIN } from './sky.ts';
 import { StarBody } from './star.ts';
+import { Streams } from './streams.ts';
+import { Swarm } from './swarm.ts';
+import { defaults, type ViewOptions } from './view.ts';
 
 const BLOOM = 0.8;
 /** Canvas pixels for each CSS pixel. More would cost frames, and show little. */
@@ -66,6 +72,11 @@ export interface ScreenPlanet extends PlanetView {
  */
 export class Engine {
   readonly #renderer: WebGLRenderer;
+  readonly #pass: RenderPass;
+  readonly #streams = new Streams();
+  readonly #cinema = new PerspectiveCamera(34, 1, 0.1, 500);
+  readonly #createObservatory: () => Observatory;
+  #observatory?: Observatory;
   readonly #composer: EffectComposer;
   readonly #bloom: BloomEffect;
   readonly #scene = new Scene();
@@ -78,6 +89,7 @@ export class Engine {
   readonly #pulsar = new Pulsar();
   readonly #blast = new Blast();
   readonly #stars = new BrightStars();
+  readonly #swarm = new Swarm();
   readonly #disposables: { dispose(): void }[];
   readonly #reducedMotion: boolean;
   readonly #projected = new Vector3();
@@ -97,6 +109,9 @@ export class Engine {
   #zoom = 1;
   #shadow = 0;
 
+  /** On the home page, where nothing counts them yet, the GitHub stars stay in the background. */
+  discreet = false;
+  #presence = 0;
   /** Login of the contributor whose planet is highlighted. */
   hovered: string | null = null;
   /** What the black hole eats, and how much its disc flares up because of it, 0 to 1. */
@@ -119,6 +134,14 @@ export class Engine {
     const noise = createNoiseTexture();
     const sky = bakeSky(this.#renderer, noise, small ? 1024 : 1536);
     this.#scene.background = sky;
+    this.#renderer.info.autoReset = false;
+    this.#createObservatory = () => {
+      const observatory = new Observatory(noise, sky, small);
+      this.#scene.add(observatory.group);
+      this.#composer.addPass(observatory.shock.pass, 1);
+      this.#disposables.push(observatory);
+      return observatory;
+    };
     this.#scene.backgroundIntensity = SKY_GAIN;
 
     this.#star = new StarBody(noise);
@@ -127,6 +150,8 @@ export class Engine {
     this.#gas = new Gas(noise, small ? 48 : 72);
     this.#scene.add(
       this.#stars.points,
+      this.#streams.group,
+      this.#swarm.points,
       this.#star.group,
       this.#planets.group,
       this.#hole.mesh,
@@ -162,7 +187,8 @@ export class Engine {
       // The finer the pixels, the less each of them needs smoothing.
       multisampling: small ? 0 : this.#highestRatio > 1.25 ? 2 : 4,
     });
-    this.#composer.addPass(new RenderPass(this.#scene, this.#camera));
+    this.#pass = new RenderPass(this.#scene, this.#camera);
+    this.#composer.addPass(this.#pass);
     this.#composer.addPass(
       new EffectPass(
         this.#camera,
@@ -182,6 +208,8 @@ export class Engine {
       this.#blast,
       this.#pulsar,
       this.#stars,
+      this.#streams,
+      this.#swarm,
       this.#controls,
       this.#composer,
       this.#renderer,
@@ -191,11 +219,12 @@ export class Engine {
   load(life: Life) {
     const same = this.#life?.history.repo === life.history.repo;
     this.#life = life;
+    this.#streams.load(life);
+    this.#planets.load(life);
     if (same) return;
     this.#seed = (hash(life.history.repo) % 1000) / 10;
     this.#star.seed = this.#seed;
     this.#tint = languageColor(life.history.language);
-    this.#planets.load(life);
     this.#zoom = 1;
   }
 
@@ -220,7 +249,7 @@ export class Engine {
     this.#applyRatio();
   }
 
-  render(state: StarState, delta: number, approach = 1) {
+  render(state: StarState, delta: number, approach = 1, view: ViewOptions = {}) {
     const life = this.#life;
     if (!life) return;
     this.#clock += delta * (this.#reducedMotion ? 0.12 : 1);
@@ -228,14 +257,102 @@ export class Engine {
     const radius = displayRadius(state);
     const flash = this.#reducedMotion ? 0 : flashAt(state);
 
-    this.#moveCamera(state, delta, flash, approach);
-    this.#star.update(state, radius, flareAt(life, state), clock, this.#camera);
-    this.#planets.update(state, clock, this.hovered, this.#camera.position, this.feast);
+    this.#renderer.info.reset();
+    const { layers = defaults, special, cinema } = view;
+    this.#stars.points.visible = layers.sky;
+    this.#scene.backgroundIntensity = layers.sky ? SKY_GAIN : 0;
+    if (this.#observatory) {
+      this.#observatory.group.visible = !!special;
+      this.#observatory.shock.pass.enabled = false;
+    }
+    if (special) {
+      if (!this.#observatory) {
+        this.#observatory = this.#createObservatory();
+        this.#applyRatio();
+      }
+      const o = this.#observatory;
+      o.shock.pass.enabled = false;
+      o.draw(
+        special,
+        life,
+        this.#width,
+        this.#height,
+        clock,
+        this.#renderer.getPixelRatio(),
+        this.#reducedMotion,
+      );
+      for (const obj of [
+        this.#star.group,
+        this.#hole.mesh,
+        this.#planets.group,
+        this.#pulsar.group,
+        this.#blast.group,
+        this.#streams.group,
+        this.#swarm.points,
+        this.#gas.layer,
+      ])
+        obj.visible = false;
+      if (o.lensing) this.#stars.points.visible = false;
+      if (this.#quality.observe(delta, o.heavy)) this.#applyRatio();
+      o.prepare(this.#renderer);
+      this.#bloom.intensity = BLOOM + o.flash * 0.7;
+      this.#pass.mainCamera = o.camera;
+      this.#composer.render(delta);
+      return;
+    }
+    const camera = cinema ? this.#cinema : this.#camera;
+    this.#pass.mainCamera = camera;
+    if (cinema) {
+      const t = this.#reducedMotion ? 0 : state.time;
+      const dive = smoothstep(4, 11, t) * (1 - smoothstep(12, 19, t));
+      const fly = smoothstep(17, 23, t) * (1 - smoothstep(24, 30, t));
+      // Cross the orbital plane between the first two orbits, then pull clear before the flash.
+      const pass = (1 - smoothstep(0, 0.55, state.implosion)) * fly;
+      const zoom = 1 - (1 - smoothstep(0, 0.55, state.implosion)) * 0.63 * dive - 0.68 * pass;
+      camera.aspect = this.#width / this.#height;
+      camera.updateProjectionMatrix();
+      const distance =
+        Math.max(radius * 2.7, cameraDistance(state) * zoom) *
+        Math.max(1, Math.min(1.7, 0.9 / camera.aspect));
+      const angle = t * 0.15;
+      camera.position
+        .set(Math.sin(angle), 0.21 + 0.17 * Math.sin(angle * 2.7) - 0.51 * pass, Math.cos(angle))
+        .setLength(distance);
+      camera.lookAt(0, 0, 0);
+      camera.updateMatrixWorld();
+    } else this.#moveCamera(state, delta, flash, approach);
+    this.#star.wireframe = layers.wireframe;
+    this.#planets.group.visible = layers.planets;
+    this.#streams.group.visible = layers.streams && !this.#reducedMotion;
+    const { stars } = life.history;
+    const gathering = state.time - BIRTH;
+    const wanted = this.discreet ? 0.4 : 1;
+    this.#presence = this.#presence ? lerp(wanted, this.#presence, Math.exp(-delta * 2.2)) : wanted;
+    this.#star.stars = layers.gazers ? gazersAt(stars, gathering) ** this.#presence : 0;
+    this.#star.update(state, radius, flareAt(life, state), clock, camera);
+    this.#planets.update(state, clock, this.hovered, camera.position, this.feast);
+    if (this.#streams.group.visible) {
+      this.#streams.update(
+        life,
+        state,
+        layers.planets ? this.#planets.views() : [],
+        camera.position,
+      );
+      this.#streams.faceCamera(camera);
+    }
     this.#blast.update(blastAt(life, state));
     const hole = state.remnant === 'black-hole' ? holeRadius(state) : 0;
     const feed = state.accretion * (1 + 0.18 * (this.feast?.glow ?? 0));
     this.#hole.update(hole, hole ? smoothstep(1.2, 5, state.ejecta) : 0, feed, clock);
     this.#shadow = hole * 2.6;
+    this.#swarm.update({
+      stars: layers.gazers ? stars : 0,
+      age: gathering,
+      radius: swarmRadius(state, radius),
+      shadow: this.#shadow,
+      gain: (1 - 0.9 * flash) * this.#presence,
+      clock,
+    });
     this.#pulsar.update(
       state.remnant === 'neutron-star' ? smoothstep(1.5, 6, state.ejecta) : 0,
       clock,
@@ -244,12 +361,15 @@ export class Engine {
     const body = hole ? hole * 2.55 : radius;
     this.#solid = state.ignition > 0.35 ? body : 0;
     this.#veil = hole ? hole * VEIL : this.#solid;
-    this.#gas.update(gasAt(state, this.#tint), this.#solid, this.#seed, clock);
+    this.#gas.update(layers.gas ? gasAt(state, this.#tint) : null, this.#solid, this.#seed, clock);
     if (this.#quality.observe(delta, this.#gas.layer.visible)) this.#applyRatio();
-    this.#bloom.intensity = BLOOM + flash * 6;
+    this.#bloom.intensity = layers.bloom ? BLOOM + flash * 6 : 0;
 
-    this.#gas.render(this.#renderer, this.#camera);
+    this.#gas.render(this.#renderer, camera);
     this.#composer.render(delta);
+    view.capture?.(this.#renderer.domElement, state);
+    const { calls, points } = this.#renderer.info.render;
+    view.stats?.(calls, points);
   }
 
   /** The sine of the height of the camera above the disc of a black hole: negative from below. */
@@ -318,6 +438,7 @@ export class Engine {
     this.#renderer.setPixelRatio(ratio);
     this.#composer.setSize(this.#width, this.#height);
     this.#gas.setSize(this.#width * quality, this.#height * quality);
+    this.#observatory?.setSize(this.#width * quality, this.#height * quality);
     this.#stars.pixelRatio = ratio;
     this.#blast.pixelRatio = ratio;
   }

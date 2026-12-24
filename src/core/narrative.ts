@@ -172,7 +172,7 @@ export function readings(life: Life, state: StarState, lost = 0): Reading[] {
   if (state.remnant === 'black-hole') {
     const fed = state.phase !== 'remnant';
     return [
-      { label: 'Mass', value: formatMass(state.mass), meaning: plural(state.commits, 'commit') },
+      { label: 'Mass', value: formatMass(state.mass), meaning: '' },
       { label: 'Surface', value: 'None', meaning: 'only an event horizon' },
       {
         label: 'Radius',
@@ -207,7 +207,7 @@ export function readings(life: Life, state: StarState, lost = 0): Reading[] {
     {
       label: 'Mass',
       value: formatMass(state.mass),
-      meaning: plural(state.commits, 'commit'),
+      meaning: '',
     },
     {
       label: 'Surface',
@@ -228,7 +228,7 @@ export function readings(life: Life, state: StarState, lost = 0): Reading[] {
 }
 
 /** GitHub lists at most 100 or 500 contributors, depending on the repository. */
-const contributorTotal = (count: number) =>
+export const contributorTotal = (count: number) =>
   count === 100 || count >= 480
     ? `${formatCount(Math.round(count / 100) * 100)}+`
     : formatCount(count);

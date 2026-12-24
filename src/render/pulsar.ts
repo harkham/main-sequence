@@ -62,6 +62,12 @@ export class Pulsar {
     this.group.rotation.x = 0.25;
   }
 
+  /** Angle between the beams and the axis of the spin. */
+  set tilt(angle: number) {
+    this.#axis.rotation.z = angle;
+    this.group.rotation.x = 0.4 * angle;
+  }
+
   update(gain: number, clock: number) {
     this.group.visible = gain > 0.001;
     if (!this.group.visible) return;

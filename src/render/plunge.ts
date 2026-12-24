@@ -1,4 +1,5 @@
-import { clamp, lerp } from '../core/physics.ts';
+import { CLEAR, hasEpilogue, type Life, type StarState, stateAt } from '../core/life.ts';
+import { clamp, lerp, smoothstep } from '../core/physics.ts';
 
 /** How long each thing takes to fall, as a share of the whole meal. */
 const FALL = 0.18;
@@ -22,6 +23,35 @@ export interface Feast {
 /** The place of a planet in the queue. The closest one goes first. */
 export const planetTurn = (index: number, count: number) =>
   lerp(0.08, 0.9, index / Math.max(1, count - 1));
+
+/** Solar masses from which a hole does more than pull, and at which nothing resists. */
+const HUNGRY = 20;
+const INSATIABLE = 105;
+/** 0 to 1: the share of the page that a black hole of this mass can swallow. */
+export const appetiteOf = (mass: number) => clamp((mass - HUNGRY) / (INSATIABLE - HUNGRY)) ** 0.6;
+
+/** The share it will have swallowed in the end. One that nobody feeds eats nothing. */
+export function mealOf(life: Life): number {
+  if (!life.collapse || hasEpilogue(life)) return 0;
+  return appetiteOf(stateAt(life, life.duration).mass);
+}
+
+/** In the film the same frame must show the same planets even after a seek. */
+export function replayFeast(life: Life, state: StarState): Feast {
+  if (state.remnant !== 'black-hole' || hasEpilogue(life)) return { eaten: 0, meal: 0 };
+  const meal = mealOf(life);
+  const eaten = Math.min(meal, appetiteOf(state.mass)) * smoothstep(5, CLEAR, state.ejecta);
+  return { eaten, meal };
+}
+
+export function swallowedPlanets(life: Life, state: StarState, { eaten, meal }: Feast) {
+  if (!eaten) return 0;
+  const { contributors } = life.history;
+  return contributors.filter(
+    ({ firstWeek }, index) =>
+      firstWeek <= state.week && fallAt(eaten, planetTurn(index, contributors.length), meal) === 1,
+  ).length;
+}
 
 /** The real tide: a free fall from rest takes a time in distance^1.5. */
 const REAL_TIDE = 1.5;

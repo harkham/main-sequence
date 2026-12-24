@@ -1,12 +1,12 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { renderCard } from '../core/card.ts';
-import { dateOfWeek, formatMonth } from '../core/format.ts';
-import { BIRTH, BURN } from '../core/life.ts';
 import { captionAt, forecast, readings } from '../core/narrative.ts';
 import { paceAt } from '../core/pace.ts';
+import { summary } from '../core/studio.ts';
 import { slugOf } from '../github/atlas.ts';
 import { demoStar } from '../github/demo.ts';
 import { displayRadius } from '../render/direction.ts';
+import { ProgressLine } from './CommitCount.tsx';
 import { usePull } from './pull.ts';
 import { useStore } from './store.ts';
 
@@ -29,16 +29,16 @@ export function Panel() {
     element.style.setProperty('--width', `${75 + 50 * size}`);
   }, [star]);
 
-  usePull(life);
+  const studio = useStore((s) => s.studio);
+  const open = useStore((s) => s.openStudio);
+  usePull(studio ? null : life);
 
   if (!life || !star) return null;
   const { history } = life;
   const [owner = '', repo = ''] = history.repo.split('/');
   const caption = captionAt(life, star);
+  const end = star.time >= life.duration ? summary(life) : null;
   const fast = playing && paceAt(life, star.time) > 2.5;
-  const epilogue = star.time > BIRTH + BURN + 0.01;
-  const date = formatMonth(dateOfWeek(history.startWeek, star.week));
-
   return (
     <article className="panel">
       <p className="owner">
@@ -51,6 +51,12 @@ export function Panel() {
           onClick={() => void observe(owner, { mode: 'galaxy', recorded: history === demoStar })}
         >
           Galaxy
+        </button>
+        <button type="button" onClick={() => open('Compare')}>
+          Compare
+        </button>
+        <button className="studio-open" type="button" onClick={() => open('Cinema')}>
+          Studio ↗
         </button>
       </p>
       {history === demoStar && <p className="eyebrow">Demo · v0.1.0</p>}
@@ -68,29 +74,31 @@ export function Panel() {
             ))
           : repo}
       </h1>
+      <ProgressLine life={life} star={star} stars={history.stars} fast={fast} />
       <div className="caption">
         <h2 aria-live="polite">{caption.title}</h2>
-        <p>{caption.text}</p>
+        <p>
+          {end ? (
+            <>
+              {end.lines[0]} {end.lines[2]}{' '}
+              <button type="button" className="ending" onClick={() => open('Story')}>
+                Your story ↗
+              </button>
+            </>
+          ) : (
+            caption.text
+          )}
+        </p>
       </div>
       <dl className="readings">
         {readings(life, star, lostPlanets).map(({ label, value, meaning }) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>
-            <dd className="meaning">{meaning}</dd>
+            {meaning && <dd className="meaning">{meaning}</dd>}
           </div>
         ))}
       </dl>
-      <p className="date">
-        {star.phase === 'nebula'
-          ? `Before ${date}`
-          : epilogue
-            ? life.hypothetical
-              ? 'A future that has not happened'
-              : `After ${date}`
-            : date}
-        {fast && <span className="fast"> ▸▸ fast-forward</span>}
-      </p>
       {!life.dead && (
         <div className="fate">
           {life.hypothetical ? (

@@ -188,6 +188,9 @@ importers:
       '@fontsource-variable/mona-sans':
         specifier: ^5.3.1
         version: 5.3.1
+      '@primer/octicons-react':
+        specifier: ^19.44.0
+        version: 19.44.0(react@19.3.1)
       postprocessing:
         specifier: ^6.39.6
         version: 6.39.6(three@0.187.0)
@@ -443,6 +446,11 @@ packages:
     resolution: {integrity: sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==}
     engines: {node: '>=20'}
     hasBin: true
+
+  '@primer/octicons-react@19.44.0':
+    resolution: {integrity: sha512-f0GtRkNOD7y1ZG0jpcQvIIAMkhcIMzyKsgy88pPYTq3TBP6R0tdzURYUyzX0WO5XMPjU5Tvbwpinoji4IVcJng==}
+    peerDependencies:
+      react: '>=16.3'
 
   '@rolldown/binding-android-arm-eabi@1.5.1':
     resolution: {integrity: sha512-ZGJ1GJMeVhFHiNbnHbct7YzanG2lBXfP1hiKVck278QOe2jQhPttXQ+euA1UbwrR9QgL057bMzJZVICpFnbXAQ==}
@@ -1445,6 +1453,10 @@ snapshots:
   '@playwright/test@1.66.1':
     dependencies:
       playwright: 1.66.1
+
+  '@primer/octicons-react@19.44.0(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
 
   '@rolldown/binding-android-arm-eabi@1.5.1':
     optional: true

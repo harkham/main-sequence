@@ -124,9 +124,55 @@ test('flies from a galaxy into the WebGL scene before the first commit', async (
   await expect(page).toHaveURL(/\?repo=atom\/atom$/);
 });
 
+test('replays a massive star and its planets in the account film', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route('https://api.github.com/users/torvalds/repos?*', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: [{ name: 'linux', full_name: 'torvalds/linux', language: 'C', stargazers_count: 1000 }],
+    }),
+  );
+  const loaded = page.waitForResponse('**/stars/torvalds__linux.json');
+  await page.goto('./?profile=torvalds');
+  await loaded;
+  await expect(page.locator('.scene')).toHaveAttribute('data-state', 'ready', { timeout: 120_000 });
+  const seek = (seconds: number) =>
+    page.getByLabel('Account timeline').evaluate((input, value) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, seconds);
+  // Its thousand GitHub stars are counted before the first commit.
+  await seek(7.3);
+  await expect(page.locator('.star-count strong')).toHaveText(/^[1-9]\d{0,2}$/);
+  await expect(page.locator('.commit-count strong')).toHaveText('0');
+  await seek(10.7);
+  await expect(page.locator('.star-count')).toHaveText('1,000 GitHub stars today');
+  const planets = page
+    .locator('.replay .readings div')
+    .filter({ hasText: 'Planets' })
+    .locator('dd')
+    .first();
+  await expect(planets).toHaveText(/^[1-8]$/);
+  const middle = await page.locator('.commit-count strong').innerText();
+  await seek(13.5);
+  await expect(planets).toHaveText('0');
+  await expect(page.locator('.commit-count strong')).not.toHaveText(middle);
+  await seek(10.7);
+  await expect(page.locator('.commit-count strong')).toHaveText(middle);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
+      ),
+  );
+  expect(errors).toEqual([]);
+});
+
 for (const [shot, seconds] of [
   ['the first star of an account', '8'],
-  ['the flight to the next star', '10'],
+  ['the flight to the next star', '13.6'],
   ['the whole galaxy', '999'],
 ] as const) {
   test(`draws ${shot}`, async ({ page }) => {
@@ -151,6 +197,78 @@ for (const [shot, seconds] of [
     expect(brightest).toBeGreaterThan(110);
     expect(mean).toBeGreaterThan(3);
     expect(mean).toBeLessThan(190);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('renders a binary, a contributor world and a vertical film without shader errors', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./?repo=react/react');
+  await page.waitForSelector('canvas[data-ready]', { timeout: 90000 });
+  const click = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click({ timeout: 15000 });
+  await click('Compare');
+  await expect(page.locator('.pair-data')).toContainText('linux');
+  await click('Collide');
+  await page.waitForTimeout(600);
+  await click('Reset orbits');
+  await click('Planets');
+  await page.waitForTimeout(700);
+  await click('Cinema');
+  await click('Record 9:16');
+  await page.waitForTimeout(1700);
+  const file = page.waitForEvent('download', { timeout: 15000 });
+  await click('Stop & save');
+  const bytes = await (await file).createReadStream();
+  let size = 0;
+  for await (const part of bytes) size += part.length;
+  expect(size).toBeGreaterThan(1000);
+  expect(errors).toEqual([]);
+});
+
+for (const [first, second, ending] of [
+  ['react/react', 'sveltejs/svelte', 'Stellar merger'],
+  ['react/react', 'atom/atom', 'Core collapse'],
+  ['angular/angular.js', 'atom/atom', 'Kilonova'],
+  ['torvalds/linux', 'react/react', 'Tidal disruption'],
+  ['torvalds/linux', 'microsoft/vscode', 'Black hole merger'],
+] as const) {
+  test(`draws the encounter that ends in a ${ending.toLowerCase()}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const errors = await open(page, `repo=${first}`);
+    await page.addStyleTag({ content: 'main { display: block !important }' });
+    const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    await click('Compare');
+    await page.getByLabel('Second repository').fill(second);
+    await page.getByLabel('Second repository').press('Enter');
+    await expect(page.locator('.pair-data')).toContainText(second);
+    await click('Collide');
+    await expect(page.locator('.encounter')).toContainText(ending);
+    // Only the picture counts from here on, and a small one proves as much.
+    await page.setViewportSize({ width: 300, height: 220 });
+    await page.addStyleTag({ content: '.studio > * { opacity: 0 } main { opacity: 0 }' });
+    for (const time of ['5.5', '8.6', '18']) {
+      await page.getByLabel('Collision timeline').fill(time);
+      await page.evaluate(
+        () =>
+          new Promise((done) => {
+            let frames = 3;
+            const next = () => (frames-- ? requestAnimationFrame(next) : done(null));
+            next();
+          }),
+      );
+      const { mean, brightest } = await measure(page);
+      expect(brightest, `lights at ${time} s`).toBeGreaterThan(150);
+      expect(mean, `sky at ${time} s`).toBeGreaterThan(3);
+      expect(mean, `sky at ${time} s`).toBeLessThan(200);
+    }
     expect(errors).toEqual([]);
   });
 }

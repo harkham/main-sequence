@@ -1,5 +1,6 @@
 import type { Project } from '../github/explore.ts';
 import { clamp, lerp, smoothstep } from './physics.ts';
+import { settledAfter } from './stargazers.ts';
 
 export interface Moment {
   project: Project;
@@ -27,8 +28,8 @@ const DIVE = 3.4;
 export const FLIGHT = 2.3;
 export const RETURN = 5.5;
 const LAST_SHOT = 3.5;
-/** Seconds beside a star: its whole life goes by. An ending takes a little longer. */
-const VISIT = 5.8;
+/** Seconds for the whole life of a star to go by. An ending takes a little longer. */
+const VISIT = 5.45;
 const ENDING = 2.4;
 const YEAR = 365 * 86_400_000;
 
@@ -73,9 +74,9 @@ export function profileStory(projects: Project[], now = Date.now()) {
   const chosen = chooseScenes(births);
   const scenes: Scene[] = chosen.map((birth) => {
     const arrive = clock;
-    const { archived, pushedAt } = birth.project;
+    const { archived, pushedAt, stars } = birth.project;
     const over = archived || (pushedAt !== null && now - pushedAt > YEAR);
-    const leave = arrive + VISIT + (over ? ENDING : 0);
+    const leave = arrive + settledAfter(stars) + VISIT + (over ? ENDING : 0);
     clock = leave + FLIGHT;
     birth.time = arrive;
     return { ...birth, arrive, leave };

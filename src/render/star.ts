@@ -8,22 +8,66 @@ import {
   PlaneGeometry,
   ShaderMaterial,
   SphereGeometry,
+  type Vector3,
+  Vector4,
 } from 'three';
 import type { StarState } from '../core/life.ts';
 import { blackbody, clamp, lerp, plateau } from '../core/physics.ts';
+import { radiance } from '../core/stargazers.ts';
+import type { Rgb } from './direction.ts';
 import { NOISE_GLSL } from './noise.ts';
 
 /** Half-width of the corona, in star radii. */
 const CORONA_EXTENT = 5;
 
 const surfaceVertex = /* glsl */ `
+uniform vec4 uPartner;
+uniform float uWeight;
 varying vec3 vNormalObject;
 varying vec3 vNormalView;
 varying vec3 vToEye;
+varying vec4 vNeck;
+
+/**
+ * In a close pair a star is no longer a sphere. Each vertex slides along its
+ * radius to the surface where uWeight/r + uPartner.w/r' = 1, and stops halfway,
+ * at the plane where the two pulls cancel out: the other star draws the rest.
+ */
+vec4 settle(vec3 radial, out vec3 outward) {
+  float apart = max(length(uPartner.xyz), 1e-3);
+  vec3 axis = uPartner.xyz / apart;
+  float saddle = apart / (1.0 + sqrt(uPartner.w / uWeight));
+  float towards = dot(radial, axis);
+  float low = 0.0;
+  float high = uWeight + uPartner.w;
+  if (towards > 0.0) high = min(high, saddle * 1.01 / towards);
+  for (int i = 0; i < 14; i++) {
+    float r = 0.5 * (low + high);
+    if (uWeight / r + uPartner.w / length(radial * r - uPartner.xyz) > 1.0) low = r;
+    else high = r;
+  }
+  vec3 p = radial * low;
+  vec3 other = p - uPartner.xyz;
+  outward = normalize(uWeight * p / pow(length(p), 3.0) + uPartner.w * other / pow(length(other), 3.0));
+  // Gas from both stars meets, and heats up, around the neck.
+  float open = smoothstep(0.86, 1.3, uWeight * pow(1.0 + sqrt(uPartner.w / uWeight), 2.0) / apart);
+  float beyond = max(0.0, saddle - dot(p, axis)) / (uWeight + uPartner.w);
+  return vec4(p, open * exp(-9.0 * beyond * beyond - 3.4 * beyond));
+}
+
 void main() {
   vNormalObject = normalize(position);
   vNormalView = normalize(normalMatrix * normal);
   vec4 view = modelViewMatrix * vec4(position, 1.0);
+  vNeck = vec4(0.0);
+  if (uWeight > 0.0) {
+    vec3 outward;
+    vec4 place = settle(normalize(mat3(modelMatrix) * position), outward);
+    vec4 world = vec4(modelMatrix[3].xyz + place.xyz, 1.0);
+    vNormalView = mat3(viewMatrix) * outward;
+    view = viewMatrix * world;
+    vNeck = vec4(world.xyz, place.w);
+  }
   vToEye = -view.xyz;
   gl_Position = projectionMatrix * view;
 }`;
@@ -31,10 +75,11 @@ void main() {
 const surfaceFragment = /* glsl */ `
 ${NOISE_GLSL}
 uniform float uTime, uScale, uChurn, uContrast, uSpots, uGain, uSeed;
-uniform vec3 uCool, uWarm, uHot;
+uniform vec3 uCool, uWarm, uHot, uShared;
 varying vec3 vNormalObject;
 varying vec3 vNormalView;
 varying vec3 vToEye;
+varying vec4 vNeck;
 void main() {
   vec3 p = normalize(vNormalObject) * uScale + uSeed;
   float t = uTime * 0.05;
@@ -66,6 +111,11 @@ void main() {
   heat -= spot * uSpots;
 
   heat = mix(0.52, heat, uContrast);
+  // Both stars read the same noise at the neck, so that no seam shows there.
+  if (vNeck.w > 0.0) {
+    float mixing = fbm(vNeck.xyz * 3.4 + vec3(0.0, uTime * 0.35, 0.0));
+    heat = mix(heat, 0.1 + 1.25 * mixing, min(1.0, 1.4 * vNeck.w));
+  }
   vec3 color = mix(uCool, uWarm, smoothstep(0.12, 0.52, heat));
   color = mix(color, uHot, smoothstep(0.5, 0.95, heat));
   float power = mix(0.34, 1.25, smoothstep(0.16, 0.9, heat));
@@ -75,11 +125,12 @@ void main() {
   float mu = clamp(dot(normalize(vNormalView), normalize(vToEye)), 0.0, 1.0);
   float limb = 1.0 - 0.6 * (1.0 - pow(mu, 0.7));
   color = mix(uCool, color, smoothstep(-0.1, 0.6, mu));
+  color = mix(color, uShared, min(1.0, 1.25 * vNeck.w));
   // Detail smears out at grazing angles, where we look through more plasma.
   power = mix(1.0, power, smoothstep(0.0, 0.45, mu));
   // A thin hot layer keeps the silhouette luminous even over a bright corona.
   float rim = 1.0 - smoothstep(0.0, 0.23, mu);
-  gl_FragColor = vec4((color * power * limb + uHot * rim * 0.36) * uGain, 1.0);
+  gl_FragColor = vec4((color * power * limb + uHot * rim * 0.36) * uGain * (1.0 + 0.7 * vNeck.w), 1.0);
 }`;
 
 const coronaVertex = /* glsl */ `
@@ -91,7 +142,7 @@ void main() {
 
 const coronaFragment = /* glsl */ `
 ${NOISE_GLSL}
-uniform float uTime, uActivity, uGain, uFlare, uSeed, uSwollen;
+uniform float uTime, uActivity, uGain, uFlare, uSeed, uSwollen, uCrowd;
 uniform vec3 uWarm, uHot;
 varying vec2 vPosition;
 void main() {
@@ -120,10 +171,28 @@ void main() {
   prominence += jets * (0.18 + 0.96 * gate + 0.35 * uActivity);
 
   vec3 color = mix(uWarm, uHot, 0.35) * (haze + rays) + uWarm * prominence * 2.2;
+  // A crowd of GitHub stars glows as a whole. They never change the mass.
+  float crowd = exp(-height * mix(3.4, 1.5, uCrowd)) * smoothstep(0.0, 0.22, height);
+  color += vec3(1.0, 0.62, 0.22) * uCrowd * crowd * (0.55 + 0.5 * narrow);
   float edge = 1.0 - smoothstep(2.6, ${CORONA_EXTENT}.0, r);
   float disc = smoothstep(0.9, 1.01, r);
   gl_FragColor = vec4(color * edge * disc * uGain, 1.0);
 }`;
+
+/** What the coolest, the usual and the hottest gas of a star look like. */
+export function starColors(state: StarState) {
+  const { temperature } = state;
+  // Cooler patches are golden on a star like the Sun, and a deeper blue on a hot one.
+  const sunny = plateau(3500, 5500, 7000, 9000, temperature);
+  const cool = Math.max(temperature * 0.68, Math.min(temperature * (1 - 0.2 * sunny), 11_000));
+  // Embers are so bright that the eye, like a camera, sees them nearly white.
+  const ember = state.phase === 'shedding' || state.remnant !== null;
+  return [
+    blackbody(cool, 3.4),
+    blackbody(temperature, ember ? 1 : 2.5),
+    blackbody(temperature * lerp(1.3, 1.1, sunny), 1.6),
+  ] as const;
+}
 
 /** The burning star: its surface, and the atmosphere around it. */
 export class StarBody {
@@ -150,6 +219,9 @@ export class StarBody {
         uCool: color(),
         uWarm: color(),
         uHot: color(),
+        uShared: color(),
+        uWeight: { value: 0 },
+        uPartner: { value: new Vector4() },
       },
     });
     this.#corona = new ShaderMaterial({
@@ -164,6 +236,7 @@ export class StarBody {
         uActivity: { value: 0 },
         uGain: { value: 1 },
         uFlare: { value: 0 },
+        uCrowd: { value: 0 },
         uSwollen: { value: 0 },
         uSeed: { value: 0 },
         uWarm: color(),
@@ -176,9 +249,28 @@ export class StarBody {
     this.group.add(this.#sphere, this.#halo);
   }
 
+  /** How many GitHub stars glow around it. */
+  set stars(count: number) {
+    this.#uniform(this.#corona, 'uCrowd').value = radiance(count);
+  }
+
+  set wireframe(value: boolean) {
+    this.#surface.wireframe = value;
+  }
+
   set seed(seed: number) {
     this.#uniform(this.#surface, 'uSeed').value = seed;
     this.#uniform(this.#corona, 'uSeed').value = seed;
+  }
+
+  /** Bends the surface towards a companion, `offset` away. A weight of 0 frees the star. */
+  bond(weight: number, offset?: Vector3, partner = 0, shared?: Rgb) {
+    const { uWeight, uPartner, uShared } = this.#surface.uniforms;
+    if (uWeight) uWeight.value = weight;
+    if (offset) uPartner?.value.set(offset.x, offset.y, offset.z, partner);
+    if (shared) uShared?.value.setRGB(...shared);
+    // The bounding sphere knows nothing of the new shape.
+    this.#sphere.frustumCulled = weight === 0;
   }
 
   #uniform(material: ShaderMaterial, name: string) {
@@ -211,14 +303,10 @@ export class StarBody {
     const white = plateau(5500, 7500, 9500, 14_000, temperature);
     const burst = state.remnant ? 3 : state.implosion * 4;
     set(surface, 'uGain', ignition * (0.8 + 0.25 * vitality + 0.35 * white + flare * 1.2 + burst));
-    // Cooler patches are golden on a star like the Sun, and a deeper blue on a hot one.
-    const sunny = plateau(3500, 5500, 7000, 9000, temperature);
-    const cool = Math.max(temperature * 0.68, Math.min(temperature * (1 - 0.2 * sunny), 11_000));
-    surface.uCool?.value.setRGB(...blackbody(cool, 3.4));
-    // Embers are so bright that the eye, like a camera, sees them nearly white.
-    const ember = state.phase === 'shedding' || state.remnant !== null;
-    surface.uWarm?.value.setRGB(...blackbody(temperature, ember ? 1 : 2.5));
-    surface.uHot?.value.setRGB(...blackbody(temperature * lerp(1.3, 1.1, sunny), 1.6));
+    const [cool, warm, hot] = starColors(state);
+    surface.uCool?.value.setRGB(...cool);
+    surface.uWarm?.value.setRGB(...warm);
+    surface.uHot?.value.setRGB(...hot);
 
     const corona = this.#corona.uniforms;
     // A flat halo through the centre would be smaller than the apparent

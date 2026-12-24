@@ -18,6 +18,33 @@ Paste `owner/name` or a repository URL into the same box. Commits fuel the star,
 
 Astronomers call _main sequence_ the long, steady part of a star's life, when it burns its fuel. In a repository, `main` is a sequence of commits. Here, they are the same thing.
 
+## Repository studio
+
+Open a repository and choose **Studio ↗** beside its owner. The three previews on the home page play Linux and Atom or put React and Svelte in orbit together. All three use recorded histories and require no GitHub API calls.
+
+- **Compare** puts two projects in orbit around their common centre of mass. Try React with Linux. Drag the shared slider to compare the same fraction of each story, or press **Play both**. The dates can differ. **Collide** lets them fall into each other in an 18-second film that you can scrub. **Reset orbits** restores the pair.
+- **Cinema** follows the star with a moving camera and slows down supernovas. The controls fade as you watch. **Record 9:16** records from the current frame to the end or until you choose **Stop & save**. The browser crops the scene, adds captions and saves a silent 720 × 1280 WebM or MP4 locally. This needs WebGL 2, canvas capture and MediaRecorder. Frame rate depends on the device.
+- **Planets** visits the most active contributors. Click a planet in the regular view or select a name in Studio. The login seeds the terrain and ring tilt, and the number of commits sets its relative size. **Visit galaxy** opens the contributor’s public projects.
+- **Future** appends up to fifty years of hypothetical weekly activity to a copy of the snapshot. Set the rate to zero to see the star run out of fuel. Closing the tool restores the original history.
+- **Behind the scenes** exposes the live frame rate, draw calls, rendered points, mesh and individual effects. Move a ray past the horizon in a cross-section of the black-hole shader and explore the GLSL source.
+- **Story** exports an illustrated SVG and copies a summary with the original repository view’s link. The longest silence counts only whole inactive weeks between two active weeks.
+
+Meteor trails reconstruct activity from weekly totals. Busy weeks are bundled to bound the number of particles, so the trails do not identify individual commits or their exact times. The recorded highlights include expanding waves for major releases and expanding shells for rewrites. The planet portraits, collision outcomes and future scenarios are artistic simulations.
+
+### When two projects collide
+
+[![Linux tears React apart, two black holes about to merge, and a supernova](assets/collisions.jpg)](https://harkham.github.io/main-sequence/?repo=torvalds/linux)
+
+What happens depends on what both projects have become, and on their commits put together:
+
+| The pair                                 | The encounter                                                                               | Try              |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------- |
+| Two stars, under 40,000 commits together | They share one envelope, then burst into two lobes and a ring. A heavier star is left       | React × Svelte   |
+| Two stars, or a star and a pulsar, above | The merged star cannot hold itself up: supernova, then black hole                           | React × Atom     |
+| Two pulsars                              | A kilonova, golden around the waist, with two jets                                          | AngularJS × Atom |
+| A star and a black hole                  | The star is drawn into a thread that feeds the disc                                         | Linux × React    |
+| Two black holes                          | Nothing burns. The two shadows merge, and gravitational waves bend the picture on their way | Linux × VS Code  |
+
 ## Run locally
 
 ```sh
@@ -31,7 +58,7 @@ pnpm dev
 | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | [![Nine public repositories in the galaxy of @harkham](assets/galaxy.jpg)](https://harkham.github.io/main-sequence/?galaxy=harkham&demo) | [![Folders and files at the root of Main Sequence](assets/code-map.jpg)](https://harkham.github.io/main-sequence/?map=harkham/main-sequence) |
 
-1. Enter a GitHub username or organization. The film visits up to nine repositories in order of creation: the first, the newest, and between them those with the most stars and the longest work. The others light up along the way. Beside each star, its whole life goes by in about six seconds, with the readings and the spectrum of the repository view. The film lingers on the weeks with commits, so you can watch a young project gain mass and change colour. If GitHub does not send the commits in time, the star gets a portrait drawn from its dates instead. Pause or scrub at any time, and click a star to open it. In the last shot, a path of light joins the visited stars in order.
+1. Enter a GitHub username or organization. The film visits up to nine repositories in order of creation: the first, the newest, and between them those with the most stars and the longest work. The others light up along the way. Beside each star, its GitHub stars are counted first: each one is a point of light that lands in orbit when the counter reaches it. Then its whole life goes by in about six seconds, with a running commit count and the spectrum of the repository view. Meteor trails follow the same clock as the count. Dust gathers around new planets, major releases send out waves and the largest black holes stretch and swallow planets. The film lingers on the weeks with commits, so you can watch a young project gain mass and change colour. If GitHub does not send the commits in time, the star gets a portrait drawn from its dates instead. Pause or scrub at any time, and click a star to open it. In the last shot, a path of light joins the visited stars in order.
 2. Select **Explore galaxy** for the searchable map. Colour shows the main language and size reflects GitHub stars. **Play account story** takes you back to the film.
 3. Click a star or a repository name to play its **Commit history**. To explore the default branch instead, choose **Code map** above the galaxy first. Folders are planets and files are moons. Larger bodies hold more bytes.
 4. Pick a planet and choose **Open folder**. Try [the shaders in this project](https://harkham.github.io/main-sequence/?map=harkham/main-sequence&path=src%2Frender), select `star.ts`, then open the file on GitHub. **Copy link** shares the current folder or account.
@@ -49,6 +76,7 @@ The maps work without WebGL. Each page shows up to 12 repositories or 24 folders
 | The nine busiest people                                     | Its planets, in order of arrival. Point at one to see who it is                                              |
 | 30% of the code deleted in one week                         | A nova                                                                                                       |
 | The main language                                           | The colour of the cloud it is born in                                                                        |
+| Each GitHub star                                            | One golden point of light in orbit, up to 20,000 of them. They never change the mass                         |
 | An archive, or a year without a commit                      | The end of the fuel, and of the star                                                                         |
 
 As in the real sky, the ending depends on the mass:
@@ -81,6 +109,10 @@ One law is invented: the one that turns commits into mass. From there, the physi
 - A black hole gains the mass that falls in, and its radius follows: 2.95 km for each Sun. On screen it grows with the cube root, or the small ones would be invisible. The size written beside it is the real one.
 - The blast of a supernova slows down as it sweeps up matter, r ∝ t^0.4.
 - Around the black hole, every pixel follows a ray of light through curved space. Nobody drew the far side of the disc above the shadow, or the thin ring inside it: they come out of the equation. The shadow is within 1% of its exact size.
+
+- In a collision, the orbits shrink as they do when two bodies lose energy, which draws a logarithmic spiral. Two stars about to touch share a surface of equal gravity, solved for each vertex: that is what turns them into drops, then into a peanut.
+- A star that passes behind a black hole appears twice, or as a ring. The same rays draw the discs, the star and the thread it becomes, so the bending needs no special case. Around two holes there is no exact solution: their pulls are added, which is a good approximation, except right between them.
+- The collisions themselves never happened, and they last 18 seconds instead of thousands of years.
 
 Sizes are squeezed so that a dwarf and a supergiant both fit on the screen, and planets are far too big.
 

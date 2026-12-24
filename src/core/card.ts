@@ -47,7 +47,21 @@ function orbits(contributors: Contributor[], radius: number, light: string) {
 }
 
 /** A self-contained SVG portrait of a star, made to be shown in a README. */
-export function renderCard(life: Life): string {
+export function renderCard(life: Life, story?: { title: string; lines: string[] }): string {
+  const height = story ? HEIGHT + 184 : HEIGHT;
+  const ending = story
+    ? `<rect y="${HEIGHT}" width="${WIDTH}" height="184" fill="#090d18"/>
+<text x="28" y="243" font-size="24" font-weight="700">${escapeXml(story.title)}</text>
+${story.lines
+  .slice(0, 3)
+  .map(
+    (line, i) =>
+      `<text class="q" x="28" y="${278 + 27 * i}" font-size="18">${escapeXml(line)}</text>`,
+  )
+  .join('')}
+<text x="610" y="361" text-anchor="end" font-size="14">Main Sequence</text>`
+    : '';
+
   const state = stateAt(life, life.duration);
   const { history } = life;
   const [owner = '', name = ''] = history.repo.split('/');
@@ -89,7 +103,7 @@ export function renderCard(life: Life): string {
     ? `<ellipse cx="520" cy="86" rx="${disc}" ry="${tilt}" fill="none" stroke="${glow}" stroke-width="7" opacity="${shine}"/><circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="#000" stroke="${glow}" stroke-width="3" stroke-opacity="${Math.max(0.35, shine)}"/><path d="M${520 - disc} 86a${disc} ${tilt} 0 0 0 ${2 * disc} 0" fill="none" stroke="${glow}" stroke-width="7" stroke-opacity="${shine}"/>`
     : `${around.back}<circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="url(#s)"/>${around.front}`;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(description)}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" role="img" aria-label="${escapeXml(description)}">
 <defs>
 <radialGradient id="g"><stop offset="0" stop-color="${glow}" stop-opacity="${hole ? shine * 0.75 : 0.75}"/><stop offset=".35" stop-color="${glow}" stop-opacity="${hole ? shine * 0.22 : 0.22}"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient>
 <radialGradient id="s"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="${glow}"/><stop offset="1" stop-color="${rim}"/></radialGradient>
@@ -107,7 +121,7 @@ ${body}
 <text x="28" y="128" font-size="17" font-weight="600" style="fill:${glow}">${escapeXml(condition ? `${stage},${condition}` : `${stage}${feeding}`)}</text>
 <text class="q" x="28" y="152" font-size="14">${escapeXml(`${formatMass(state.mass)}, ${state.temperature > 0 ? `${formatTemperature(state.temperature)}, ` : ''}${plural(history.totalCommits, 'commit')}`)}</text>
 ${lines}
-</g>
+</g>${ending}
 </svg>
 `;
 }

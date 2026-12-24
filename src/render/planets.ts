@@ -9,7 +9,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import { type Life, type StarState, timeOfWeek } from '../core/life.ts';
+import { BIRTH, BURN, type Life, type StarState, timeOfWeek } from '../core/life.ts';
 import { blackbody, clamp, smoothstep } from '../core/physics.ts';
 import { hash, random } from '../core/random.ts';
 import type { Contributor } from '../core/types.ts';
@@ -248,8 +248,13 @@ export class PlanetSystem {
 
     for (const planet of this.#planets) {
       const { contributor, body, path } = planet;
-      const age = state.week - contributor.firstWeek;
-      const born = state.phase === 'nebula' ? 0 : smoothstep(-0.01, 1, clamp(age / 6 + 0.02));
+      const age = state.time - planet.arrival;
+      const born =
+        state.phase === 'nebula'
+          ? 0
+          : state.time >= BIRTH + BURN
+            ? 1
+            : smoothstep(-0.01, 1, clamp(age / 1.15 + 0.02));
       planet.fall = hole && feast ? fallAt(feast.eaten, planet.turn, feast.meal) : 0;
       planet.orbit.visible = born > 0.001 && planet.fall < 1;
       if (!planet.orbit.visible) continue;

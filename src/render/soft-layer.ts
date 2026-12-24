@@ -56,7 +56,10 @@ export class SoftLayer {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   readonly #target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
 
-  constructor(renderOrder: number) {
+  readonly #rays: number;
+
+  constructor(renderOrder: number, rays = RAYS) {
+    this.#rays = rays;
     this.mesh = new Mesh(
       screenTriangle(),
       new ShaderMaterial({
@@ -73,8 +76,8 @@ export class SoftLayer {
   /** Size of the page, in CSS pixels. */
   setSize(width: number, height: number) {
     this.#target.setSize(
-      Math.max(1, Math.round(width * RAYS)),
-      Math.max(1, Math.round(height * RAYS)),
+      Math.max(1, Math.round(width * this.#rays)),
+      Math.max(1, Math.round(height * this.#rays)),
     );
   }
 

@@ -39,18 +39,17 @@ Nobody edits a version number or creates a tag by hand.
 [release-please](https://github.com/googleapis/release-please) does it.
 
 1. Changes land on `main`, and the tests run.
-2. If they pass, a pull request named `chore(main): release 0.5.0` is opened, or
+2. If they pass, a pull request named `chore(main): release 0.11.0` is opened, or
    updated. It contains the new number in `package.json` and the new section of
    `CHANGELOG.md`.
 3. It can wait. Each change that lands on `main` is added to it.
 4. Merging it is the decision to release. The tests run again, then the tag
-   `v0.5.0` and the GitHub release are created.
+   `v0.11.0` and the GitHub release are created.
 
 `package.json` is the only place where the number is written. The build reads it
 and shows it on the home page, with the short hash of the commit.
 
-To choose a number yourself, for 1.0.0 say, put `Release-As: 1.0.0` in the body
-of a commit.
+To target the next release, include `Release-As: 0.11.0` in the body of a commit.
 
 On the release pull request, the checks wait for a click on _Approve workflows to
 run_, because it was opened by a workflow. They are optional: the same ones run

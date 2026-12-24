@@ -129,7 +129,7 @@ test('goes from a public account to a folder and back without asking GitHub twic
   await page.getByRole('searchbox').fill('SOME');
   await expect(button(page, 'Open other · Code map')).toBeHidden();
   await page.locator('.destination label').filter({ hasText: 'Commit history' }).click();
-  await button(page, 'something ★ 0 · Commit history').click();
+  await button(page, 'something 0 GitHub stars · Commit history').click();
   await expect(heading(page)).toHaveText('something');
   await expect(page).toHaveURL(/\?repo=someone\/something$/);
   await button(page, 'Code map').click();
@@ -291,7 +291,11 @@ test('automatically detects @handles, fetches every page and can replay or switc
   await field(page).fill('@demo');
   await field(page).press('Enter');
   await expect(page).toHaveURL(/\?profile=demo$/);
-  await expect(page.locator('.recap')).toContainText('4 GitHub stars across 2 public repositories');
+  await expect(page.locator('.recap-numbers p')).toHaveText([
+    '2 public repositories',
+    '4 GitHub stars',
+  ]);
+  await expect(page.locator('.recap-numbers p').last().locator('svg')).toBeVisible();
   await button(page, 'Replay').click();
   await expect(page.locator('.milestone')).toContainText('oldest', { timeout: 15_000 });
   const timeline = page.getByRole('slider', { name: 'Account timeline' });
@@ -322,7 +326,11 @@ test('plays the recorded account and flies into Main Sequence with no API calls'
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./?profile=harkham&demo');
-  await expect(page.locator('.recap')).toContainText('6 GitHub stars across 9 public repositories');
+  await expect(page.locator('.recap-numbers p')).toHaveText([
+    '9 public repositories',
+    '6 GitHub stars',
+  ]);
+  await expect(page.locator('.recap-numbers p').last().locator('svg')).toBeVisible();
   await button(page, 'Explore galaxy').click();
   await expect(page).toHaveURL(/galaxy=harkham&demo$/);
   await button(page, 'Open main-sequence · Commit history').click();

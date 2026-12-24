@@ -1,3 +1,4 @@
+import { StarIcon } from '@primer/octicons-react/StarIcon';
 import {
   type CSSProperties,
   type RefObject,
@@ -20,9 +21,11 @@ import {
   TITLE,
 } from '../core/profile.ts';
 import { replayAt } from '../core/replay.ts';
+import { gazersAt, NOTICE, settledAfter } from '../core/stargazers.ts';
 import type { Profile } from '../github/explore.ts';
 import { loadFilm } from '../github/source.ts';
 import { FilmStage } from './FilmStage.tsx';
+import { StarCount } from './GitHubStars.tsx';
 import { Replay } from './Replay.tsx';
 import { colourOf, languageTint } from './skyMap.ts';
 import { prefersReducedMotion, useStore } from './store.ts';
@@ -46,6 +49,9 @@ export function ProfileStory({ view }: { view: Profile }) {
   const recorded = !!view.recorded;
   const lives = useLives(view, story, elapsed, time);
   const life = scene && lives.get(scene.project.repo);
+  const stars = scene?.project.stars ?? 0;
+  const age = scene ? time - scene.time : 0;
+  const shown = gazersAt(stars, age - NOTICE);
 
   function seek(value: number) {
     elapsed.current = value;
@@ -98,49 +104,62 @@ export function ProfileStory({ view }: { view: Profile }) {
       <section className="story-info" aria-label="Account history">
         <div className="account">
           <h1>@{view.target}</h1>
-          <p className="totals">
-            <span>
-              <b>{formatCount(counts?.count ?? 0)}</b> / {formatCount(view.items.length)} repos
-            </span>
-            <span>{plural(counts?.languages ?? 0, 'language')}</span>
-          </p>
+          {!summary && (
+            <p className="totals">
+              <span>
+                <b>{formatCount(counts?.count ?? 0)}</b> / {formatCount(view.items.length)} repos
+              </span>
+              <span>{plural(counts?.languages ?? 0, 'language')}</span>
+            </p>
+          )}
           {view.recorded && <p className="partial">Demo · {view.recorded}</p>}
           {view.warning && <p className="partial">{view.warning}</p>}
         </div>
         {summary ? (
           <Recap story={story} />
         ) : scene ? (
-          <div key={scene.time} className="milestone">
+          <div
+            key={scene.time}
+            className="milestone"
+            data-counting={stars > 0 && age < settledAfter(stars) - 0.2}
+          >
             <p className="event-kind">
               {scene.project.fork
                 ? 'Repository forked'
                 : scene.count === 1
                   ? 'First public repository'
                   : 'New repository'}
+              <span className="when">
+                {' '}
+                · {scene.date === null ? 'Date unknown' : day.format(scene.date)}
+              </span>
             </p>
             <button type="button" onClick={() => void observe(scene.project.repo, { recorded })}>
               {scene.project.name} <span aria-hidden="true">↗</span>
             </button>
-            <p className="when">{scene.date === null ? 'Date unknown' : day.format(scene.date)}</p>
             {life ? (
-              <Replay life={life} star={replayAt(scene, life, time)} />
+              <Replay life={life} star={replayAt(scene, life, time)} stars={stars} shown={shown} />
             ) : (
-              <p className="language">
-                {scene.project.language && (
-                  <span>
-                    <span className="dot" />
-                    {scene.project.language}
-                  </span>
-                )}
-                {scene.project.archived ? (
-                  <span>Archived</span>
-                ) : (
-                  scene.project.pushedAt !== null && (
-                    <span>Last push {day.format(scene.project.pushedAt)}</span>
-                  )
-                )}
-                {scene.project.stars > 0 && <span>{plural(scene.project.stars, 'star')}</span>}
-              </p>
+              <>
+                <p className="progress-line">
+                  <StarCount total={stars} shown={shown} />
+                </p>
+                <p className="language">
+                  {scene.project.language && (
+                    <span>
+                      <span className="dot" />
+                      {scene.project.language}
+                    </span>
+                  )}
+                  {scene.project.archived ? (
+                    <span>Archived</span>
+                  ) : (
+                    scene.project.pushedAt !== null && (
+                      <span>Last push {day.format(scene.project.pushedAt)}</span>
+                    )
+                  )}
+                </p>
+              </>
             )}
           </div>
         ) : (
@@ -229,14 +248,19 @@ function Recap({ story }: { story: Film }) {
   const languages = [...story.languages].sort((a, b) => b[1] - a[1]).slice(0, 5);
   return (
     <div className="recap">
-      <p>
-        <b>{formatCount(story.births.length)}</b>
-        {story.births.length === 1 ? 'star' : 'stars'} in this galaxy
-      </p>
-      <p>
-        {plural(story.stars, 'GitHub star')} across{' '}
-        {plural(story.births.length, 'public repository', 'public repositories')}
-      </p>
+      <div className="recap-numbers">
+        <p>
+          <b>{formatCount(story.births.length)}</b>{' '}
+          {story.births.length === 1 ? 'public repository' : 'public repositories'}
+        </p>
+        <p>
+          <b>
+            <StarIcon size={24} aria-hidden="true" />
+            {formatCount(story.stars)}
+          </b>{' '}
+          {story.stars === 1 ? 'GitHub star' : 'GitHub stars'}
+        </p>
+      </div>
       <ul aria-label="Repositories by primary language">
         {languages.map(([language, count]) => (
           <li key={language}>

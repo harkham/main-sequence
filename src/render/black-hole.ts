@@ -27,6 +27,44 @@ void main() {
 }`;
 
 /**
+ * The gas around a hole, where a ray crosses its plane: light, then opacity.
+ * Lengths are in Schwarzschild radii. Needs `uTime` and the noise functions.
+ */
+export const DISC_GLSL = /* glsl */ `
+vec4 disc(vec3 hit, vec3 ray, float feed, float outer) {
+  float r = length(hit.xz);
+  float band = smoothstep(${(DISC_INNER - 0.2).toFixed(1)}, ${(DISC_INNER + 0.4).toFixed(1)}, r) * (1.0 - smoothstep(outer * 0.555, outer, r));
+  if (band <= 0.0) return vec4(0.0);
+
+  // Keplerian rotation shears the gas: the inner edge laps the outer one.
+  // Two phases cross-fade so that the shear never winds up to infinity.
+  float speed = 3.2 / pow(r, 1.5);
+  float gas = 0.0;
+  for (int k = 0; k < 2; k++) {
+    float phase = fract(uTime * 0.05 + 0.5 * float(k));
+    float angle = atan(hit.z, hit.x) + speed * (phase - 0.5) * 20.0;
+    vec3 p = vec3(cos(angle) * r * 0.5, r * 2.3, sin(angle) * r * 0.5) + 17.0 * float(k);
+    gas += fbm(p) * (1.0 - abs(2.0 * phase - 1.0));
+  }
+  // A starving disc breaks up before it fades.
+  gas = smoothstep(0.30, 0.74, gas - 0.16 * (1.0 - feed)) * min(1.0, feed * 2.0);
+
+  // Relativistic beaming: the side that comes towards us is brighter and bluer.
+  vec3 orbit = normalize(vec3(hit.z, 0.0, -hit.x));
+  float beta = 0.62 / sqrt(max(r - 1.0, 0.6));
+  float doppler = sqrt(1.0 - beta * beta) / (1.0 + beta * dot(orbit, ray));
+  float redshift = sqrt(max(1.0 - 1.0 / r, 0.0));
+  float shift = doppler * redshift;
+
+  float heat = pow(3.3 / r, 1.1) * shift;
+  vec3 color = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.56, 0.2), smoothstep(0.15, 0.6, heat));
+  color = mix(color, vec3(0.86, 0.92, 1.0), smoothstep(0.75, 1.45, heat));
+  float power = pow(shift, 3.0) * pow(3.3 / r, 1.5) * (0.12 + 1.5 * gas);
+  float opacity = clamp(band * (0.25 * feed + 0.9 * gas), 0.0, 1.0);
+  return vec4(color * power * band * 4.6 * feed, opacity);
+}`;
+
+/**
  * Light is followed backwards from the eye along the null geodesics of a
  * Schwarzschild black hole. In these units its path obeys
  *   x'' = -3/2 h² x / r⁵, with h the (constant) angular momentum,
@@ -41,39 +79,7 @@ uniform samplerCube uSky;
 uniform float uTime, uRadius, uReveal, uFeed, uSkyGain;
 varying vec3 vWorld;
 
-vec4 disc(vec3 hit, vec3 ray) {
-  float r = length(hit.xz);
-  float band = smoothstep(${(DISC_INNER - 0.2).toFixed(1)}, ${(DISC_INNER + 0.4).toFixed(1)}, r) * (1.0 - smoothstep(5.0, ${DISC_OUTER.toFixed(1)}, r));
-  if (band <= 0.0) return vec4(0.0);
-
-  // Keplerian rotation shears the gas: the inner edge laps the outer one.
-  // Two phases cross-fade so that the shear never winds up to infinity.
-  float speed = 3.2 / pow(r, 1.5);
-  float gas = 0.0;
-  for (int k = 0; k < 2; k++) {
-    float phase = fract(uTime * 0.05 + 0.5 * float(k));
-    float angle = atan(hit.z, hit.x) + speed * (phase - 0.5) * 20.0;
-    vec3 p = vec3(cos(angle) * r * 0.5, r * 2.3, sin(angle) * r * 0.5) + 17.0 * float(k);
-    gas += fbm(p) * (1.0 - abs(2.0 * phase - 1.0));
-  }
-  // A starving disc breaks up before it fades.
-  gas = smoothstep(0.30, 0.74, gas - 0.16 * (1.0 - uFeed)) * min(1.0, uFeed * 2.0);
-
-  // Relativistic beaming: the side that comes towards us is brighter and bluer.
-  vec3 orbit = normalize(vec3(hit.z, 0.0, -hit.x));
-  float beta = 0.62 / sqrt(max(r - 1.0, 0.6));
-  float doppler = sqrt(1.0 - beta * beta) / (1.0 + beta * dot(orbit, ray));
-  float redshift = sqrt(max(1.0 - 1.0 / r, 0.0));
-  float shift = doppler * redshift;
-
-  float heat = pow(3.3 / r, 1.1) * shift;
-  vec3 color = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.56, 0.2), smoothstep(0.15, 0.6, heat));
-  color = mix(color, vec3(0.86, 0.92, 1.0), smoothstep(0.75, 1.45, heat));
-  float power = pow(shift, 3.0) * pow(3.3 / r, 1.5) * (0.12 + 1.5 * gas);
-  float opacity = clamp(band * (0.25 * uFeed + 0.9 * gas), 0.0, 1.0);
-  return vec4(color * power * band * 4.6 * uFeed, opacity);
-}
-
+${DISC_GLSL}
 vec3 pull(vec3 p, float h2) {
   float r2 = dot(p, p);
   return -1.5 * h2 * p / (r2 * r2 * sqrt(r2));
@@ -121,7 +127,7 @@ vec3 trace(vec3 eye, vec3 ray) {
       v += acceleration * dt * 0.5;
       vec3 next = p + v * dt;
       if (p.y * next.y < 0.0) {
-        vec4 gas = disc(mix(p, next, p.y / (p.y - next.y)), normalize(v));
+        vec4 gas = disc(mix(p, next, p.y / (p.y - next.y)), normalize(v), uFeed, ${DISC_OUTER.toFixed(1)});
         light += through * gas.rgb * (images++ < 2 ? 1.0 : 0.15);
         through *= 1.0 - gas.a;
         if (through < 0.01) break;

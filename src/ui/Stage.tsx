@@ -32,12 +32,18 @@ export function Stage() {
       // After a hidden tab or a long task, resume instead of jumping ahead.
       const delta = Math.min(0.1, (now - previous) / 1000);
       previous = now;
-      const { advance, drawing, exploration, atlasOpen, pending, flight } = useStore.getState();
+      const { advance, drawing, exploration, atlasOpen, pending, flight, studio } =
+        useStore.getState();
       if (exploration || atlasOpen || pending) return;
       // Warm the shaders once, then leave the GPU free until the final approach.
       if (flight?.rendered && flight.approach === 0) return;
       // Do not start the story before there is something to see.
-      if (!flight && (view.current || drawing !== 'ok')) advance(delta);
+      if (
+        (!studio || studio.tool === 'Cinema' || studio.tool === 'Behind the scenes') &&
+        !flight &&
+        (view.current || drawing !== 'ok')
+      )
+        advance(delta);
       view.current?.(delta);
     });
     return () => cancelAnimationFrame(frame);
@@ -130,6 +136,28 @@ function createView(
   const onLeave = () => {
     pointer = null;
   };
+  let down: { x: number; y: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    down = { x: e.clientX, y: e.clientY };
+  });
+  canvas.addEventListener('click', (e) => {
+    const { intro, studio, flight, exploration } = useStore.getState();
+    if (
+      intro ||
+      studio ||
+      flight ||
+      exploration ||
+      !down ||
+      Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6
+    )
+      return;
+    const box = canvas.getBoundingClientRect();
+    const near = nearest(
+      engine.screenPlanets().filter((p) => !p.hidden),
+      { x: e.clientX - box.left, y: e.clientY - box.top },
+    );
+    if (near) useStore.getState().openStudio('Planets', near.login);
+  });
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerdown', onMove);
   canvas.addEventListener('pointerleave', onLeave);
@@ -146,20 +174,24 @@ function createView(
   let hovering = false;
   let welcomed = '';
   const view = (delta: number) => {
-    const { life, time, intro, flight } = useStore.getState();
+    const current = useStore.getState();
+    const { intro, flight, studio } = current;
+    const { life, time } = studio?.view.future ?? current;
     if (!life) return;
     if (loaded !== life) {
       engine.load(life);
       loaded = life;
     }
-    engine.render(stateAt(life, time), delta, flight?.approach);
+    engine.discreet = !!intro;
+    engine.render(stateAt(life, time), delta, flight?.approach, studio?.view);
     tide.shadow = engine.shadow;
     tide.tilt = engine.tilt;
     if (flight) flight.rendered = true;
     if (!canvas.dataset.ready) canvas.dataset.ready = 'true';
 
-    const planets = engine.screenPlanets().filter((planet) => !planet.hidden);
+    const planets = studio ? [] : engine.screenPlanets().filter((planet) => !planet.hidden);
     const near = pointer && nearest(planets, pointer);
+    canvas.style.cursor = near && !intro ? 'pointer' : '';
     engine.hovered = near?.login ?? null;
     if (near || hovering) labels.onHover(near);
     hovering = near !== null;

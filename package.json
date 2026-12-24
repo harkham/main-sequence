@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@fontsource-variable/mona-sans": "^5.3.1",
+    "@primer/octicons-react": "^19.44.0",
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

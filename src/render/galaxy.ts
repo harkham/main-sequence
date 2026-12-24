@@ -336,7 +336,7 @@ export class Galaxy {
         uniforms: this.#streak,
       }),
     );
-    this.streaks.renderOrder = 7;
+
     this.#disc = new Mesh(
       screenTriangle(),
       new ShaderMaterial({
@@ -372,9 +372,14 @@ export class Galaxy {
     camera: PerspectiveCamera;
     focal: number;
     wide: number;
+    lensed: boolean;
     complete: number;
   }) {
     const { time, clock, origin, eye, velocity, camera, focal, wide, complete } = options;
+    // The lens replaces the sky behind it. Drawing additive dust afterwards
+    // would leave distant stars shining straight through the shadow.
+    this.group.renderOrder = options.lensed ? -1 : 0;
+    this.streaks.renderOrder = options.lensed ? -1 : 7;
     this.group.position.copy(origin).negate();
     this.#screen.uFocal.value = focal;
     this.#beacon.uTime.value = time;

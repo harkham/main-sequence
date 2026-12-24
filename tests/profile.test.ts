@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildLife } from '../src/core/life.ts';
 import { dateAt, MOST_SCENES, profileStory, sceneAt } from '../src/core/profile.ts';
-import { replayAt } from '../src/core/replay.ts';
+import { replayAt, replayTiming } from '../src/core/replay.ts';
+import { settledAfter } from '../src/core/stargazers.ts';
 import { WEEK } from '../src/core/types.ts';
 import { demoStar } from '../src/github/demo.ts';
 import type { Project } from '../src/github/explore.ts';
 import { Preloader } from '../src/github/preload.ts';
+import { replayFeast, swallowedPlanets } from '../src/render/plunge.ts';
+import { impacts } from '../src/render/streams.ts';
+import { history, recorded } from './histories.ts';
 
 const project = (name: string, createdAt: number | null, pushedAt: number | null): Project => ({
   kind: 'repo',
@@ -65,6 +69,44 @@ describe('account film', () => {
 describe('a life replayed in one visit', () => {
   const [scene] = profileStory([project('a', 0, null)]).scenes;
   if (!scene) throw new Error('One scene expected');
+
+  it('fits incoming trails to the counter, including the first and current weeks', () => {
+    for (const life of [
+      buildLife(history([10, 0, 3], { archived: true })),
+      buildLife(history([10, 0, 3, ...Array(32).fill(0)])),
+      buildLife(history([10, 0, 3], { fetchedAt: history([0, 0]).fetchedAt })),
+    ]) {
+      const timing = replayTiming(scene, life);
+      const queue = impacts(life, timing.atWeek);
+      expect(queue).toHaveLength(13);
+      for (const { at } of queue) {
+        const week = timing.weekAt(at);
+        expect([0, 2]).toContain(Math.floor(week));
+        const count = replayAt(scene, life, scene.time + at).commits;
+        expect(count).toBe(Math.round(week < 1 ? week * 10 : 10 + (week - 2) * 3));
+      }
+      expect(timing.weekAt(timing.atWeek(2.5))).toBeCloseTo(2.5);
+      expect(queue.at(-1)?.at).toBeLessThan(timing.burnEnd);
+    }
+  });
+
+  it('restores swallowed planets when the film runs back through a massive repository', () => {
+    const linux = recorded.find((item) => item.repo === 'torvalds/linux');
+    if (!linux) throw new Error('Linux is not recorded');
+    const life = buildLife(linux);
+    const lost = (time: number) => {
+      const state = replayAt(scene, life, time);
+      return swallowedPlanets(life, state, replayFeast(life, state));
+    };
+    // Half-way through the commits, which wait for the GitHub stars.
+    const half = scene.time + settledAfter(scene.project.stars) + 2.7;
+    const middle = lost(half);
+    expect(middle).toBeGreaterThan(0);
+    expect(middle).toBeLessThan(linux.contributors.length);
+    expect(lost(scene.leave)).toBe(linux.contributors.length);
+    expect(lost(half)).toBe(middle);
+    expect(lost(scene.time)).toBe(0);
+  });
 
   it('goes from the cloud to the end, counting every commit on the way', () => {
     const young = {

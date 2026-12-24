@@ -11,6 +11,7 @@ import {
 } from './life.ts';
 import { clamp, lerp, luminosityOf, massFromCommits, smoothstep } from './physics.ts';
 import type { Scene } from './profile.ts';
+import { settledAfter } from './stargazers.ts';
 
 /** Seconds around the ignition: the cloud falls in on the way, and fusion starts. */
 const APPROACH = 1.2;
@@ -19,6 +20,35 @@ const SETTLED = 0.35;
 const BUSY = 0.74;
 /** Share of the burning act when an ending follows. */
 const BURNT = 0.55;
+
+/** Times relative to ignition. The film and its meteor trails share this clock. */
+export function replayTiming(scene: Scene, life: Life) {
+  const end = scene.leave - scene.time - 0.3;
+  const settled = settledAfter(scene.project.stars);
+  const duration = (end - settled) * (hasEpilogue(life) ? BURNT : 1);
+  // Include the current week, even if it is only a few hours old.
+  const weeks = life.history.commits.findLastIndex((c) => c > 0) + 1;
+  const endWeek = Math.max(life.endWeek, weeks);
+  const busy = weeks < endWeek ? Math.max(BUSY, weeks / endWeek) : 1;
+  return {
+    end,
+    burnEnd: settled + duration,
+    weekAt(age: number) {
+      const burning = clamp((age - settled) / duration);
+      return burning < busy
+        ? (weeks * burning) / busy
+        : lerp(weeks, endWeek, (burning - busy) / (1 - busy || 1));
+    },
+    atWeek(week: number) {
+      if (week >= endWeek) return settled + duration;
+      const spent =
+        week <= weeks
+          ? (busy * week) / Math.max(1, weeks)
+          : lerp(busy, 1, (week - weeks) / (endWeek - weeks));
+      return settled + duration * spent;
+    },
+  };
+}
 
 /**
  * The whole life of a repository, fitted in one visit of the film. The view of a
@@ -32,21 +62,15 @@ export function replayAt(scene: Scene, life: Life, seconds: number): StarState {
     const state = stateAt(life, BIRTH * clamp((age + APPROACH) / (APPROACH + SETTLED)));
     return grow(state, life, 0);
   }
-  const end = scene.leave - scene.time - 0.3;
-  const spent = clamp((age - SETTLED) / (end - SETTLED));
-  const burning = hasEpilogue(life) ? clamp(spent / BURNT) : spent;
-  if (burning < 1 || !hasEpilogue(life)) {
-    const weeks = life.history.commits.findLastIndex((c) => c > 0) + 1;
-    // The current week has started, so its commits count too.
-    const endWeek = Math.max(life.endWeek, weeks);
-    const busy = weeks < endWeek ? Math.max(BUSY, weeks / endWeek) : 1;
-    const week =
-      burning < busy
-        ? (weeks * burning) / busy
-        : lerp(weeks, endWeek, (burning - busy) / (1 - busy || 1));
+  if (age < settledAfter(scene.project.stars))
+    return grow(stateAt(life, timeOfWeek(life, 0)), life, 0);
+  const timing = replayTiming(scene, life);
+  if (age < timing.burnEnd || !hasEpilogue(life)) {
+    const week = timing.weekAt(age);
     return grow(stateAt(life, timeOfWeek(life, week)), life, week);
   }
-  return stateAt(life, BIRTH + BURN + EPILOGUE * ((spent - BURNT) / (1 - BURNT)));
+  const after = (age - timing.burnEnd) / (timing.end - timing.burnEnd);
+  return stateAt(life, BIRTH + BURN + EPILOGUE * after);
 }
 
 /** Counts commits from the start of each week, and gives the star the mass they make. */

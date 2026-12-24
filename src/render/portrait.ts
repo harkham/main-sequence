@@ -130,13 +130,14 @@ export function gasOf(look: Portrait, age: number): GasProfile {
 }
 
 export function blastOf(look: Portrait, age: number): BlastProfile | null {
-  if (age < 0 || age > 5) return null;
+  if (age < 0 || age > 1.3) return null;
   return {
     age,
     start: look.radius * 0.98,
     reach: 3.4,
     drag: 0.9,
-    gain: 1.5,
+    // Its embers are gone before the GitHub stars arrive: nobody should count them.
+    gain: 1.5 * (1 - smoothstep(0.45, 1.25, age)),
     share: 0.8,
     shock: 1.1,
     shockSpeed: 6,

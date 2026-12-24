@@ -12,6 +12,7 @@ import {
   loadHistory,
   loadProfile,
 } from '../github/source.ts';
+import type { ViewOptions } from '../render/view.ts';
 import { type Flight, planFlight } from './flight.ts';
 
 export const prefersReducedMotion = () =>
@@ -20,6 +21,7 @@ export const prefersReducedMotion = () =>
 export type Mode = 'repo' | Exploration['mode'];
 
 interface Destination {
+  compareWith?: string;
   mode?: Mode;
   path?: string;
   more?: boolean;
@@ -36,7 +38,16 @@ export interface Pending {
   retryAt?: number | null;
 }
 
+export type Tool = 'Compare' | 'Cinema' | 'Planets' | 'Future' | 'Behind the scenes' | 'Story';
+export interface Studio {
+  tool: Tool;
+  companion?: string;
+  login?: string;
+  view: ViewOptions;
+}
 export interface Store {
+  studio: Studio | null;
+  openStudio(tool: Tool | null, login?: string): void;
   life: Life | null;
   /** Playback time in seconds, updated on every frame. */
   time: number;
@@ -104,6 +115,8 @@ export const useStore = create<Store>()((set, get) => {
     set({ life, time, star: stateAt(life, time), playing });
 
   return {
+    studio: null,
+    openStudio: (tool, login) => set({ studio: tool ? { tool, login, view: {} } : null }),
     life: null,
     time: 0,
     star: null,
@@ -150,6 +163,7 @@ export const useStore = create<Store>()((set, get) => {
       input,
       {
         mode = 'repo',
+        compareWith,
         path = '',
         more = false,
         recorded = false,
@@ -179,7 +193,7 @@ export const useStore = create<Store>()((set, get) => {
       const { signal } = controller;
       request = controller;
       const flight = prefersReducedMotion() ? null : planFlight(get(), mode, target, signal);
-      set({ flight, pending: { target, mode }, error: null, atlasOpen: false });
+      set({ studio: null, flight, pending: { target, mode }, error: null, atlasOpen: false });
       try {
         if (mode === 'repo') {
           const history =
@@ -196,7 +210,12 @@ export const useStore = create<Store>()((set, get) => {
           const life = buildLife(history, { stopNow });
           const still = prefersReducedMotion();
           show(life, still ? life.duration : life.hypothetical ? BIRTH + BURN - 1 : 0, !still);
-          set({ pending: null, intro: false, exploration: null });
+          set({
+            pending: null,
+            intro: false,
+            exploration: null,
+            studio: compareWith ? { tool: 'Compare', companion: compareWith, view: {} } : null,
+          });
         } else {
           const exploration =
             mode === 'map'
@@ -257,7 +276,8 @@ export const useStore = create<Store>()((set, get) => {
       if (!life || !playing) return;
       // Behind the introduction, time stands still: only the plasma moves.
       if (intro) return;
-      const next = Math.min(life.duration, time + delta * paceAt(life, time));
+      const slow = get().studio?.tool === 'Cinema' && stateAt(life, time).phase === 'supernova';
+      const next = Math.min(life.duration, time + delta * paceAt(life, time) * (slow ? 0.46 : 1));
       const ended = next >= life.duration;
       sinceText += delta;
       if (sinceText > 0.1 || ended) {
@@ -296,6 +316,7 @@ export const useStore = create<Store>()((set, get) => {
   function home() {
     request?.abort();
     set({
+      studio: null,
       intro: true,
       atlasOpen: false,
       exploration: null,

@@ -113,6 +113,23 @@ test.describe('the timeline', () => {
     await expect(page.locator('.years')).toBeInViewport({ ratio: 1 });
   });
 
+  test('keeps the count in sync from the birth cloud through the final frame', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./?repo=torvalds/linux');
+    const count = page.locator('.panel .commit-count');
+    await expect(count).toContainText('1,528,142 commits');
+    await expect(count).toBeInViewport({ ratio: 1 });
+    await slider(page).press('Home');
+    await expect(count).toContainText(/^0 commits/);
+    await slider(page).press('PageUp');
+    await slider(page).press('PageUp');
+    const midway = await count.locator('strong').innerText();
+    expect(midway).not.toBe('0');
+    expect(midway).not.toBe('1,528,142');
+    await page.locator('.studio-open').click();
+    await expect(page.locator('.subtitles .commit-count strong')).toHaveText(midway);
+  });
   test('jumps to an event', async ({ page }) => {
     await page.goto('./?repo=request/request');
     await page.getByRole('button', { name: 'Go to: Nova' }).first().click();
@@ -177,7 +194,8 @@ test.describe('a black hole', () => {
     await expect(planets).toContainText('09 swallowed');
     const opacity = (selector: string) =>
       page.locator(selector).evaluateAll((all) => all.map((e) => getComputedStyle(e).opacity));
-    const everything = '.name > span, .caption > *, .masthead nav > button, .timeline > *';
+    const everything =
+      '.panel .commit-count, .name > span, .caption > *, .masthead nav > button, .timeline > *';
     expect(new Set(await opacity(everything))).toEqual(new Set(['0']));
     await back.click();
     await expect.poll(async () => new Set(await opacity(everything))).toEqual(new Set(['1']));

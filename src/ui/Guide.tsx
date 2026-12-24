@@ -1,5 +1,7 @@
 import { useRef } from 'react';
+import { formatCount } from '../core/format.ts';
 import { BLACK_HOLE_MASS, commitsFromMass, SUPERNOVA_MASS } from '../core/physics.ts';
+import { MOST } from '../core/stargazers.ts';
 import { AUTHOR, SOURCE } from '../version.ts';
 
 const commits = (mass: number) => Math.round(commitsFromMass(mass)).toLocaleString('en-US');
@@ -13,6 +15,10 @@ const READING = [
   ['The nine busiest people', 'Its planets, in order of arrival.'],
   ['30% of the code deleted in a week', 'A nova, a sudden flash.'],
   ['The main language', 'The colour of the cloud it is born in.'],
+  [
+    'Each GitHub star',
+    'A golden point of light in orbit: six stars, six lights. Past a hundred, they start to glow as one. They never change the mass.',
+  ],
 ] as const;
 
 const ENDINGS = [
@@ -54,6 +60,19 @@ export function Guide() {
           ))}
         </dl>
 
+        <h3>Explore the system</h3>
+        <p>
+          The gold number is how many GitHub stars the repository had when its data was fetched.
+          Past {formatCount(MOST)}, each light stands for several. Bright trails represent incoming
+          commits. Their timing is reconstructed from weekly totals, with busy weeks grouped into
+          streams. A major release sends out a wave. Select a planet to visit its contributor, or
+          choose one in Studio.
+        </p>
+        <p>
+          Compare runs two histories side by side, aligned at birth and at the final frame.
+          Collisions and future activity are fictional. Studio also lets you film the star, inspect
+          the shaders and save an illustrated summary.
+        </p>
         <h3>How a star dies</h3>
         <p>
           A star dies when its repository is archived, or after a year without a commit. What
