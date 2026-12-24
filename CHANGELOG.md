@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/harkham/main-sequence/compare/v0.7.1...v0.8.0) (2026-12-24)
+
+
+### Features
+
+* lead to the repository for a star, and name who made it ([ff9c7bb](https://github.com/harkham/main-sequence/commit/ff9c7bbb0ad3546ba010b1524d6eb5f1090e6487))
+
 ## [0.7.1](https://github.com/harkham/main-sequence/compare/v0.7.0...v0.7.1) (2026-12-24)
 
 
