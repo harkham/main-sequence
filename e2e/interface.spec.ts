@@ -139,7 +139,7 @@ test.describe('the timeline', () => {
     const midway = await count.locator('strong').innerText();
     expect(midway).not.toBe('0');
     expect(midway).not.toBe('1,528,142');
-    await page.locator('.studio-open').click();
+    await page.getByRole('button', { name: 'Cinema' }).click();
     await expect(page.locator('.subtitles .commit-count strong')).toHaveText(midway);
   });
   test('counts the first grains as they fall in and unwinds them on rewind', async ({ page }) => {
@@ -172,7 +172,7 @@ test.describe('the timeline', () => {
     await expect(shown).toBeVisible();
     const midway = await shown.locator('strong').innerText();
     expect(midway).not.toBe(total);
-    await page.locator('.studio-open').click();
+    await page.getByRole('button', { name: 'Cinema' }).click();
     await expect(page.locator('.subtitles .star-count strong')).toHaveText(midway);
   });
   test('shows the planets one by one, and leads to each of them', async ({ page }) => {
@@ -260,12 +260,14 @@ test.describe('a black hole', () => {
     const planets = page.locator('.readings > div', { hasText: 'Planets' });
     await expect(planets).toContainText('09 swallowed');
     const everything =
-      '.panel .star-count, .panel .commit-count, .name > span, .caption > *, .masthead nav > button, .timeline > *';
+      '.panel .star-count, .panel .commit-count, .name > span, .caption, .modes > *, .masthead nav > button, .timeline > *';
     expect(new Set(await opacity(everything))).toEqual(new Set(['0']));
     await back.click();
     await expect.poll(async () => new Set(await opacity(everything))).toEqual(new Set(['1']));
     await expect(back).toHaveCount(0);
     await expect(planets).toContainText('9at a safe distance');
+    // The page rests under the pointer, which is now over the timeline.
+    await page.mouse.move(5, 300);
     await expect.poll(async () => (await pulled(page)).at(-1)).toBeGreaterThan(8);
   });
 

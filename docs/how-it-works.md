@@ -87,7 +87,7 @@ The maps work without WebGL. Each page shows up to 12 repositories or 24 folders
 
 ## Repository studio
 
-Open a repository and choose **Studio ↗** beside its owner. The three previews on the home page play Linux and Atom or put React and Svelte in orbit together. All three use recorded histories and require no GitHub API calls.
+Open a repository and choose a tool above its star, or above its name on a phone. The three previews on the home page play Linux and Atom or put React and Svelte in orbit together. All three use recorded histories and require no GitHub API calls.
 
 - **Compare** puts two projects in orbit around their common centre of mass. Try React with Linux. Drag the shared slider to compare the same fraction of each story, or press **Play both**. The dates can differ. Both need at least five commits, because a cloud has no surface to collide with. **Collide** lets them fall into each other in an 18-second film that you can scrub. **Reset orbits** restores the pair.
 - **Cinema** follows the star with a moving camera, counts GitHub stars and commits as they arrive, and slows down supernovas. The controls fade as you watch. **Record 9:16** records from the current frame to the end or until you choose **Stop & save**. The browser crops the scene, adds captions and saves a 720 × 1280 WebM or MP4 locally, with the sound if it is on, at full level whatever your volume. This needs WebGL 2, canvas capture and MediaRecorder. Frame rate depends on the device.

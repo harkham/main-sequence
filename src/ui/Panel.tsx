@@ -7,6 +7,7 @@ import { summary } from '../core/studio.ts';
 import { slugOf } from '../github/atlas.ts';
 import { demoStar } from '../github/demo.ts';
 import { ProgressLine } from './CommitCount.tsx';
+import { Modes } from './Modes.tsx';
 import { Planets } from './Planets.tsx';
 import { usePull } from './pull.ts';
 import { useStore } from './store.ts';
@@ -44,13 +45,8 @@ export function Panel() {
         >
           Galaxy
         </button>
-        <button type="button" onClick={() => open('Compare')}>
-          Compare
-        </button>
-        <button className="studio-open" type="button" onClick={() => open('Cinema')}>
-          Studio ↗
-        </button>
       </p>
+      <Modes />
       {history === demoStar && <p className="eyebrow">Demo · v0.1.0</p>}
       <h1
         className="name"

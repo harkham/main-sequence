@@ -129,8 +129,7 @@
     filter: brightness(1.48);
   }
 }
-.ending,
-.owner .studio-open {
+.ending {
   color: var(--starlight);
   font-weight: 600;
   padding: 0;

@@ -261,7 +261,9 @@ function createView(
 }
 
 const TEXTS =
-  '.owner > *, .name, .progress-line > *, .caption > *, .readings :is(dt, dd), .planets > *, .fate > *, .hole-size';
+  '.owner > *, .name, .progress-line > *, .readings :is(dt, dd), .planets > *, .fate > *, .hole-size';
+/** These are whole blocks: a drawing, or a text with a background. */
+const PLATES = '.modes > button, .caption';
 
 /** The sky between the masthead and the timeline, and the texts in front of it. */
 function survey(host: HTMLElement): { sky: Box; texts: Box[] } {
@@ -289,7 +291,10 @@ function survey(host: HTMLElement): { sky: Box; texts: Box[] } {
   // On a tall screen the panel is one block of text, with no sky in it.
   const texts =
     stage.width > stage.height
-      ? [...document.querySelectorAll(TEXTS)].flatMap(linesOf)
+      ? [
+          ...[...document.querySelectorAll(TEXTS)].flatMap(linesOf),
+          ...[...document.querySelectorAll(PLATES)].map(boxOf),
+        ]
       : [...document.querySelectorAll('.panel, .hole-size')].map(boxOf);
   return {
     sky: { x: 8, y: top, width: stage.width - 16, height: bottom - top },

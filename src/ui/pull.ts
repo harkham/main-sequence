@@ -98,7 +98,7 @@ const blend = (a: Shape, b: Shape, t: number): Shape => [
 
 /** The text goes first, then the navigation, and what controls the playback goes last. */
 const COURSES = [
-  '.owner > *, .name > span, .caption > *, .readings > div, .planets, .fate > *, .panel .star-count, .panel .commit-count',
+  '.owner > *, .modes > *, .name > span, .caption, .readings > div, .planets, .fate > *, .panel .star-count, .panel .commit-count',
   '.masthead > :not(nav), .masthead nav > button',
   '.hole-size, .timeline > *',
 ];
@@ -143,7 +143,7 @@ function measure(before: Held[], stage: DOMRect): Held[] {
       if (!place) return [];
       const near = clamp(1.25 - (1.5 * place.distance) / reach);
       const phase = phaseOf(index);
-      const slack = siblings?.matches('.owner, .progress-line') ? 0.14 : 1;
+      const slack = siblings?.matches('.owner, .modes, .progress-line') ? 0.14 : 1;
       return [
         {
           element,
