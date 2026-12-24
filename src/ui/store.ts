@@ -53,6 +53,8 @@ export interface Store {
   error: string | null;
   /** How much of the page a black hole has eaten, once it is done. See pull.ts. */
   swallowed: 'none' | 'part' | 'all';
+  /** How many planets it has eaten so far. */
+  lostPlanets: number;
   /** Whether the visitor took the page back. It lasts until the story starts over. */
   resisting: boolean;
   release(): void;
@@ -118,6 +120,7 @@ export const useStore = create<Store>()((set, get) => {
     pending: null,
     error: null,
     swallowed: 'none',
+    lostPlanets: 0,
     resisting: false,
     release: () => set({ swallowed: 'none', resisting: true }),
     drawing: 'ok',

@@ -173,6 +173,8 @@ test.describe('a black hole', () => {
     await page.keyboard.press('Space');
     await page.mouse.move(5, 5);
     await expect(back).toBeVisible({ timeout: 120_000 });
+    const planets = page.locator('.readings > div', { hasText: 'Planets' });
+    await expect(planets).toContainText('09 swallowed');
     const opacity = (selector: string) =>
       page.locator(selector).evaluateAll((all) => all.map((e) => getComputedStyle(e).opacity));
     const everything = '.name > span, .caption > *, .masthead nav > button, .timeline > *';
@@ -180,6 +182,7 @@ test.describe('a black hole', () => {
     await back.click();
     await expect.poll(async () => new Set(await opacity(everything))).toEqual(new Set(['1']));
     await expect(back).toHaveCount(0);
+    await expect(planets).toContainText('9at a safe distance');
     await expect.poll(async () => (await pulled(page)).at(-1)).toBeGreaterThan(8);
   });
 

@@ -1,38 +1,44 @@
-import { clamp } from '../core/physics.ts';
-import { lastArrival, PLUNGE_GLSL } from './plunge.ts';
+import { lastArrival, PLUNGE_GLSL, tideOf } from './plunge.ts';
 
-/** The real tide: the time of a free fall grows with the distance to the power 1.5. */
-const TIDE = 1.5;
-/**
- * It hardly draws out what is small. The far side of anything takes at least this
- * many times longer to fall than the near side, whatever its size.
- */
+/** The far side of anything takes at least this many times longer to fall than the near side. */
 const DRAWN_OUT = 2.3;
-const STRONGEST = 8;
-const COLUMNS = 128;
-const ROWS = 24;
+const STRONGEST_TIDE = 10;
+/** The grid that bends each picture. Threads curl both ways, so it is fine both ways. */
+const COLUMNS = 96;
+const ROWS = 48;
+
+/** Canvas pixels for each CSS pixel: as sharp as the text that the pictures replace. */
+export const pixelRatio = () => Math.min(2, window.devicePixelRatio);
 
 const vertex = /* glsl */ `#version 300 es
 in vec2 aPlace;
 uniform vec2 uSize, uHole, uPivot, uShift;
 uniform vec4 uBox;
 uniform mat2 uShape;
-uniform float uDistance, uTime, uTide, uShadow;
+uniform float uDistance, uTime, uTide, uShadow, uTilt;
 out vec2 vPlace;
-out float vNear, vFall;
+out float vNear, vHeat, vThin, vGone;
 ${PLUNGE_GLSL}
 void main() {
   // Everything is in pixels, from the centre of the hole.
   vec2 p = uBox.xy + aPlace * uBox.zw;
   p = uPivot + uShape * (p - uPivot) + uShift;
-  vec2 fall = plunge(max(length(p), 1.0) / uDistance, uTime, uTide, 0.42);
-  float c = cos(fall.y), s = sin(fall.y);
-  // The disc turns anticlockwise. What falls joins it, and its plane.
+  vec3 fall = plunge(max(length(p), 1.0) / uDistance, uTime, uTide, 0.42);
+  // What falls joins the disc: it turns the same way, anticlockwise for an eye
+  // above it, and ends in its plane, which that eye sees flattened.
+  float angle = uTilt < 0.0 ? -fall.y : fall.y;
+  float c = cos(angle), s = sin(angle);
   p = mat2(c, -s, s, c) * p * fall.x;
-  p.y *= mix(0.3, 1.0, smoothstep(0.12, 0.8, fall.x));
+  p.y *= mix(max(abs(uTilt), 0.3), 1.0, smoothstep(0.12, 0.8, fall.x));
+
   vPlace = aPlace;
   vNear = length(p) / uShadow;
-  vFall = 1.0 - smoothstep(0.7, 0.97, fall.x);
+  // The tide heats what it draws out. Far from the hole, its own colours still show.
+  vHeat = smoothstep(1.3, 5.0, fall.z) * mix(1.0, 0.55, smoothstep(1.2, 4.5, vNear));
+  // The same ink over a larger area is paler.
+  vThin = pow(max(fall.x * fall.z, 1.0), -0.35);
+  // Nothing comes back from the horizon, not even light.
+  vGone = (1.0 - smoothstep(0.7, 0.97, fall.x)) * (1.0 - smoothstep(0.35, 1.05, vNear));
   vec2 clip = (uHole + p) / uSize * 2.0 - 1.0;
   gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
 }`;
@@ -41,18 +47,18 @@ const fragment = /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uInk;
 in vec2 vPlace;
-in float vNear, vFall;
+in float vNear, vHeat, vThin, vGone;
 out vec4 color;
 void main() {
-  vec4 ink = texture(uInk, vPlace);
-  // The tide tears matter apart and heats it, until it glows like the disc.
-  float heat = vFall * (1.0 - smoothstep(1.1, 2.6, vNear));
-  vec3 fire = mix(vec3(1.0, 0.78, 0.5), vec3(1.0, 0.36, 0.07), smoothstep(1.0, 2.0, vNear));
-  ink.rgb = mix(ink.rgb, fire * ink.a, heat);
+  vec4 ink = texture(uInk, vPlace) * vThin;
+  // It glows like the disc: orange at first, almost white near the hole.
+  vec3 fire = mix(vec3(1.0, 0.8, 0.54), vec3(1.0, 0.4, 0.09), smoothstep(1.0, 4.0, vNear));
+  ink.rgb = mix(ink.rgb, fire * ink.a, vHeat);
   // Light, unlike ink, adds up.
-  ink.a *= 1.0 - 0.7 * heat;
-  // Its light is stretched too, and never comes back from the horizon.
-  color = ink * (1.0 - vFall * (1.0 - smoothstep(0.35, 1.05, vNear)));
+  ink.a *= 1.0 - 0.7 * vHeat;
+  // Smooth edges without multisampling, which a full window at this sharpness cannot afford.
+  vec2 edge = min(vPlace, 1.0 - vPlace) / max(fwidth(vPlace), 1e-6);
+  color = ink * (1.0 - vGone) * clamp(min(edge.x, edge.y), 0.0, 1.0);
 }`;
 
 export interface Strand {
@@ -70,6 +76,17 @@ export interface Strand {
 /** How something holds on: a 2D matrix, as in CSS, around a pivot. */
 export type Shape = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
 
+export interface View {
+  /** The size of the page, in CSS pixels. */
+  width: number;
+  height: number;
+  /** The centre of the hole on the page, and the radius of its shadow. */
+  hole: { x: number; y: number };
+  shadow: number;
+  /** The sine of the height of the eye above the disc, negative from below. */
+  tilt: number;
+}
+
 /** Pictures of the page that a black hole draws out into threads. */
 export class Spaghetti {
   readonly canvas: HTMLCanvasElement;
@@ -77,25 +94,31 @@ export class Spaghetti {
   readonly #program: WebGLProgram;
   readonly #places = new Map<string, WebGLUniformLocation | null>();
   readonly #sharp: number;
-  #width = 1;
-  #height = 1;
+  readonly #onLost: () => void;
+  #width = 0;
+  #height = 0;
 
-  /** Returns null when there is no WebGL. */
-  static create(): Spaghetti | null {
+  /**
+   * Returns null when there is no WebGL. `onLost` is called if the graphics card
+   * takes everything back, as phones do with pages left in the background.
+   */
+  static create(onLost: () => void): Spaghetti | null {
     const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2', { antialias: true, depth: false });
+    const gl = canvas.getContext('webgl2', { antialias: false, depth: false });
     if (!gl) return null;
     try {
-      return new Spaghetti(canvas, gl);
+      return new Spaghetti(canvas, gl, onLost);
     } catch (error) {
       console.error(error);
       return null;
     }
   }
 
-  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, onLost: () => void) {
     this.canvas = canvas;
     this.#gl = gl;
+    this.#onLost = onLost;
+    canvas.addEventListener('webglcontextlost', onLost);
     this.#program = link(gl);
     // biome-ignore lint/correctness/useHookAtTopLevel: WebGL, not React
     gl.useProgram(this.#program);
@@ -148,11 +171,8 @@ export class Spaghetti {
       Math.max(Math.abs(x), Math.abs(x + width)),
       Math.max(Math.abs(y), Math.abs(y + height)),
     );
-    const nearest = Math.max(
-      1,
-      Math.hypot(Math.max(x, -x - width, 0), Math.max(y, -y - height, 0)),
-    );
-    const tide = clamp(Math.log(DRAWN_OUT) / Math.log(farthest / nearest), TIDE, STRONGEST);
+    const nearest = Math.hypot(Math.max(x, -x - width, 0), Math.max(y, -y - height, 0));
+    const tide = tideOf(Math.max(1, nearest), farthest, DRAWN_OUT, STRONGEST_TIDE);
     return { texture, box, distance, tide, last: lastArrival((farthest * 1.02) / distance, tide) };
   }
 
@@ -160,21 +180,34 @@ export class Spaghetti {
     this.#gl.deleteTexture(texture);
   }
 
-  /** Starts a frame. The hole, and the radius of its shadow, are in pixels. */
-  begin(width: number, height: number, hole: { x: number; y: number }, shadow: number) {
+  /**
+   * Draws nothing, once. Graphics cards only get ready for a program when it first
+   * draws, and for a canvas when it first has a size: better now than in the middle
+   * of a fall.
+   */
+  warm(view: View) {
+    const blank = this.add(document.createElement('canvas'), [0, 0, 1, 1]);
+    this.begin(view);
+    this.draw(blank, 0, [1, 0, 0, 1, 0, 0], { x: 0, y: 0 });
+    this.remove(blank);
+    this.#gl.clear(this.#gl.COLOR_BUFFER_BIT);
+  }
+
+  /** Starts a frame, and wipes the one before. */
+  begin({ width, height, hole, shadow, tilt }: View) {
     const gl = this.#gl;
-    const ratio = Math.min(1.5, window.devicePixelRatio);
     if (this.#width !== width || this.#height !== height) {
       this.#width = width;
       this.#height = height;
-      this.canvas.width = Math.round(width * ratio);
-      this.canvas.height = Math.round(height * ratio);
+      this.canvas.width = Math.round(width * pixelRatio());
+      this.canvas.height = Math.round(height * pixelRatio());
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     }
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(this.#at('uSize'), width, height);
     gl.uniform2f(this.#at('uHole'), hole.x, hole.y);
     gl.uniform1f(this.#at('uShadow'), shadow);
+    gl.uniform1f(this.#at('uTilt'), tilt);
   }
 
   /** `fall` goes from 0, where the picture is exactly the element, to 1. */
@@ -193,6 +226,7 @@ export class Spaghetti {
   }
 
   dispose() {
+    this.canvas.removeEventListener('webglcontextlost', this.#onLost);
     this.canvas.remove();
     this.#gl.getExtension('WEBGL_lose_context')?.loseContext();
   }

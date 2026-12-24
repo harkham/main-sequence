@@ -14,6 +14,7 @@ import { useStore } from './store.ts';
 export function Panel() {
   const life = useStore((s) => s.life);
   const star = useStore((s) => s.star);
+  const lostPlanets = useStore((s) => s.lostPlanets);
   const playing = useStore((s) => s.playing);
   const observe = useStore((s) => s.observe);
   const stopCommits = useStore((s) => s.stopCommits);
@@ -72,7 +73,7 @@ export function Panel() {
         <p>{caption.text}</p>
       </div>
       <dl className="readings">
-        {readings(life, star).map(({ label, value, meaning }) => (
+        {readings(life, star, lostPlanets).map(({ label, value, meaning }) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>

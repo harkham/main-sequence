@@ -66,7 +66,10 @@ function paintBox(context: CanvasRenderingContext2D, element: Element, style: CS
       : Number.parseFloat(corner);
     context.fillStyle = style.backgroundColor;
     context.beginPath();
-    context.roundRect(left, top, width, height, Math.min(radius, width / 2, height / 2));
+    // Browsers from before 2023 only know square corners.
+    if ('roundRect' in context) {
+      context.roundRect(left, top, width, height, Math.min(radius, width / 2, height / 2));
+    } else (context as CanvasRenderingContext2D).rect(left, top, width, height);
     context.fill();
   }
   if (style.overflowX === 'hidden') {

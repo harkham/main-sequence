@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import { CLEAR, hasEpilogue, type Life, type StarState, stateAt } from '../core/life.ts';
 import { clamp, lerp, smoothstep } from '../core/physics.ts';
 import { starCentre } from '../render/direction.ts';
-import { type Feast, fallAt } from '../render/plunge.ts';
-import { type Shape, Spaghetti, type Strand } from '../render/spaghetti.ts';
+import { type Feast, fallAt, planetTurn } from '../render/plunge.ts';
+import { pixelRatio, type Shape, Spaghetti, type Strand, type View } from '../render/spaghetti.ts';
 import { MARGIN, rasterize } from './raster.ts';
 import { prefersReducedMotion, useStore } from './store.ts';
 
@@ -50,23 +50,32 @@ export function mealOf(life: Life): number {
   return appetiteOf(stateAt(life, life.duration).mass);
 }
 
-/** What the hole does to the page, for the engine, and the radius of its shadow in pixels. */
-export const tide: Feast & { glow: number; shadow: number } = {
+/**
+ * What the page and the engine tell each other: how much the hole has eaten, how
+ * brightly that lights its disc, and how the engine shows the hole: the radius of
+ * its shadow in pixels, and the sine of the height of the eye above its disc.
+ */
+export const tide: Feast & { glow: number; shadow: number; tilt: number } = {
   eaten: 0,
   meal: 0,
   glow: 0,
   shadow: 0,
+  tilt: 0.2,
 };
 
-interface Held {
-  element: HTMLElement;
-  /** Where it is at rest, in pixels from the hole. */
+/** Where something is when nothing pulls on it, in pixels from the hole. */
+interface Place {
   box: Strand['box'];
   /** The point that stays in place when it is bent. */
   pivot: { x: number; y: number };
-  /** The direction of the hole. */
+  /** The direction of the hole, and how far it is. */
   x: number;
   y: number;
+  distance: number;
+}
+
+interface Held extends Place {
+  element: HTMLElement;
   /** 0 to 1: how close it is. */
   near: number;
   phase: number;
@@ -82,6 +91,15 @@ interface Held {
 
 const STILL: Shape = [1, 0, 0, 1, 0, 0];
 
+const blend = (a: Shape, b: Shape, t: number): Shape => [
+  lerp(a[0], b[0], t),
+  lerp(a[1], b[1], t),
+  lerp(a[2], b[2], t),
+  lerp(a[3], b[3], t),
+  lerp(a[4], b[4], t),
+  lerp(a[5], b[5], t),
+];
+
 /** The text goes first, then the navigation, and what controls the playback goes last. */
 const COURSES = [
   '.owner > *, .name > span, .caption > *, .readings > div, .date, .fate > *',
@@ -90,48 +108,46 @@ const COURSES = [
 ];
 const SERVED = [0, 0.6, 0.88, 1];
 
-const fallen = (item: Held | undefined) => (item?.grasp ? item : null);
-
-/** Where everything is when nothing pulls on it. What was falling keeps its place. */
-function measure(before: Held[]): Held[] {
-  const known = new Map(before.map((item) => [item.element, item]));
-  const stage = document.querySelector('.stage')?.getBoundingClientRect();
-  if (!stage) return [];
+/** Null for what takes no room, like what a small screen leaves out. */
+function placeOf(element: Element, rank: number, stage: DOMRect): Place | null {
+  const rect = element.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
   const hole = starCentre(stage.width, stage.height);
+  const left = rect.left - stage.left - hole.x;
+  const top = rect.top - stage.top - hole.y;
+  const x = left + rect.width / 2;
+  const y = top + rect.height / 2;
+  const distance = Math.hypot(x, y) || 1;
+  return {
+    box: [left - MARGIN, top - MARGIN, rect.width + 2 * MARGIN, rect.height + 2 * MARGIN],
+    // Letters lean from the foot of their left side, as their CSS says.
+    pivot: rank ? { x: left, y: top + rect.height * 0.6 } : { x, y },
+    x: -x / distance,
+    y: -y / distance,
+    distance,
+  };
+}
+
+/** Where everything is when nothing pulls on it. What was falling keeps its turn. */
+function measure(before: Held[], stage: DOMRect): Held[] {
+  const known = new Map(before.map((item) => [item.element, item]));
   const reach = Math.hypot(stage.width, stage.height);
+  const courses = COURSES.map((selector) => [...document.querySelectorAll<HTMLElement>(selector)]);
+  // All the writes, then all the reads: the browser works out the page only once.
+  for (const element of courses.flat()) element.style.transform = '';
   const all: Held[] = [];
-  for (const [course, selector] of COURSES.entries()) {
-    const held = [...document.querySelectorAll<HTMLElement>(selector)].map((element, index) => {
-      element.style.transform = '';
-      const box = element.getBoundingClientRect();
-      const dx = stage.left + hole.x - (box.left + box.width / 2);
-      const dy = stage.top + hole.y - (box.top + box.height / 2);
-      const distance = Math.hypot(dx, dy) || 1;
+  for (const [course, elements] of courses.entries()) {
+    const held = elements.flatMap((element, index): Held[] => {
       const siblings = element.parentElement;
-      const place = siblings ? [...siblings.children].indexOf(element) : 0;
-      const rank = siblings?.className === 'name' ? (place + 1) / siblings.children.length : 0;
-      return {
-        element,
-        box: [
-          box.left - stage.left - hole.x - MARGIN,
-          box.top - stage.top - hole.y - MARGIN,
-          box.width + 2 * MARGIN,
-          box.height + 2 * MARGIN,
-        ] as const,
-        pivot: {
-          x: -dx - (rank ? box.width / 2 : 0),
-          y: -dy + (rank ? box.height * 0.1 : 0),
-        },
-        x: dx / distance,
-        y: dy / distance,
-        near: clamp(1.25 - (1.5 * distance) / reach),
-        phase: phaseOf(index),
-        rank,
-        turn: 0,
-        shape: STILL,
-        grasp: null,
-        strand: null,
-      };
+      const position = siblings ? [...siblings.children].indexOf(element) : 0;
+      const rank = siblings?.className === 'name' ? (position + 1) / siblings.children.length : 0;
+      const place = placeOf(element, rank, stage);
+      if (!place) return [];
+      const near = clamp(1.25 - (1.5 * place.distance) / reach);
+      const phase = phaseOf(index);
+      return [
+        { element, ...place, near, phase, rank, turn: 0, shape: STILL, grasp: null, strand: null },
+      ];
     });
     // The closest things fall first.
     const [from = 0, to = 1] = SERVED.slice(course);
@@ -139,9 +155,20 @@ function measure(before: Held[]): Held[] {
     for (const [index, item] of queue.entries()) {
       item.turn = lerp(from, to, index / Math.max(1, queue.length - 1));
     }
-    all.push(...held.map((item) => fallen(known.get(item.element)) ?? item));
+    for (const item of held) {
+      const old = known.get(item.element);
+      // A picture in flight shows the element as it was when it let go.
+      if (old?.strand) all.push(old);
+      else all.push(old?.grasp ? { ...item, turn: old.turn, grasp: old.grasp } : item);
+    }
   }
   return all;
+}
+
+/** How the engine shows the hole, for the pictures that fall into it. */
+function viewOf({ clientWidth: width, clientHeight: height }: Element): View {
+  const hole = starCentre(width, height);
+  return { width, height, hole, shadow: tide.shadow || 90, tilt: tide.tilt };
 }
 
 const clear = ({ element }: Held) => {
@@ -152,6 +179,8 @@ const clear = ({ element }: Held) => {
 
 /** Seconds without a movement after which nobody seems to need the page. */
 const IDLE = 5;
+/** How many times the pictures are made again when the graphics card takes them back. */
+const SECOND_CHANCES = 2;
 
 /**
  * Past a certain size, a black hole pulls on the text of the page, which holds on
@@ -167,7 +196,9 @@ export function usePull(life: Life | null) {
   useEffect(() => {
     if (!life || prefersReducedMotion()) return;
     const meal = mealOf(life);
+    const { contributors } = life.history;
     let held: Held[] = [];
+    let stage: Element | null = null;
     let measured = 0;
     let calm = 0;
     let eaten = 0;
@@ -175,8 +206,36 @@ export function usePull(life: Life | null) {
     let last = 0;
     let active = 0;
     let previous = performance.now();
-    // Without WebGL, things fade instead. Only the hole of a big project needs it.
-    let spaghetti: Spaghetti | null | undefined;
+    // Without WebGL, or in a browser that cannot paint the page, things fade instead.
+    let spaghetti: Spaghetti | null = null;
+    let able = true;
+    let chances = SECOND_CHANCES;
+
+    const giveUp = () => {
+      for (const item of held) item.strand = null;
+      spaghetti?.dispose();
+      spaghetti = null;
+    };
+    const onLost = () => {
+      giveUp();
+      able = chances-- > 0;
+    };
+    const threads = () => {
+      if (spaghetti || !able) return spaghetti;
+      spaghetti = Spaghetti.create(onLost);
+      able = spaghetti !== null;
+      if (spaghetti) {
+        spaghetti.canvas.className = 'spaghetti';
+        spaghetti.canvas.hidden = true;
+        spaghetti.canvas.setAttribute('aria-hidden', 'true');
+        document.querySelector('.app')?.append(spaghetti.canvas);
+        const page = document.querySelector('.stage');
+        if (page) spaghetti.warm(viewOf(page));
+      }
+      return spaghetti;
+    };
+    // Made while the star is born, so that the first thing to fall does not wait for it.
+    const early = meal > 0 ? window.setTimeout(threads, 600) : undefined;
 
     const drop = (item: Held) => {
       if (item.strand) spaghetti?.remove(item.strand);
@@ -197,22 +256,23 @@ export function usePull(life: Life | null) {
       tide.eaten = 0;
       tide.meal = 0;
       tide.glow = 0;
+      if (useStore.getState().lostPlanets) useStore.setState({ lostPlanets: 0 });
     };
     /** Hides an element, and puts its picture in the hands of the hole. */
     const take = (item: Held) => {
-      if (spaghetti === undefined) {
-        spaghetti = Spaghetti.create();
-        if (spaghetti) {
-          spaghetti.canvas.className = 'spaghetti';
-          spaghetti.canvas.setAttribute('aria-hidden', 'true');
-          document.querySelector('.app')?.append(spaghetti.canvas);
-        }
-      }
-      item.grasp = item.shape;
+      item.grasp ??= item.shape;
       item.element.style.transform = '';
-      if (!spaghetti) return;
-      const picture = rasterize(item.element, Math.min(2, window.devicePixelRatio));
-      item.strand = spaghetti.add(picture, item.box);
+      const painter = threads();
+      if (!painter || !stage) return;
+      try {
+        // Its text may have changed since the last measure, and the lines around it.
+        Object.assign(item, placeOf(item.element, item.rank, stage.getBoundingClientRect()));
+        item.strand = painter.add(rasterize(item.element, pixelRatio()), item.box);
+      } catch (error) {
+        console.warn(error);
+        giveUp();
+        able = false;
+      }
     };
     const forget = () => {
       measured = 0;
@@ -244,8 +304,18 @@ export function usePull(life: Life | null) {
       frame = requestAnimationFrame(loop);
       const delta = Math.min(0.1, (now - previous) / 1000);
       previous = now;
-      const { star, time, playing, intro, exploration, flight, atlasOpen, resisting, swallowed } =
-        useStore.getState();
+      const {
+        star,
+        time,
+        playing,
+        intro,
+        exploration,
+        flight,
+        atlasOpen,
+        resisting,
+        swallowed,
+        lostPlanets,
+      } = useStore.getState();
       const grip = intro || exploration || flight ? 0 : gripOf(star);
       if (grip < 0.01) {
         rest();
@@ -257,8 +327,9 @@ export function usePull(life: Life | null) {
       if (atlasOpen) return;
       // The text changes as the star does, and its lines move.
       if (!held.length || now - measured > 1500) {
+        stage = document.querySelector('.stage');
         const before = held;
-        held = measure(before);
+        held = stage ? measure(before, stage.getBoundingClientRect()) : [];
         const kept = new Set(held);
         for (const item of before) {
           if (kept.has(item)) continue;
@@ -291,17 +362,22 @@ export function usePull(life: Life | null) {
       const full = ended && hungry && eaten >= goal - 0.001;
       const result = full ? (meal > 0.999 ? 'all' : 'part') : 'none';
       if (result !== swallowed) useStore.setState({ swallowed: result });
+      // The panel counts the planets that are left.
+      const lost = contributors.filter(
+        ({ firstWeek }, index) =>
+          star &&
+          firstWeek <= star.week &&
+          fallAt(eaten, planetTurn(index, contributors.length), meal) === 1,
+      ).length;
+      if (lost !== lostPlanets) useStore.setState({ lostPlanets: lost });
 
       const force = grip * (1 - calm);
       const seconds = now / 1000;
       const word = slipAt(seconds, 0.4);
-      const stage = document.querySelector('.stage');
-      const { clientWidth: width = 0, clientHeight: height = 0 } = stage ?? {};
-      if (spaghetti) spaghetti.begin(width, height, starCentre(width, height), tide.shadow || 90);
-      let threads = 0;
+      const falling: { strand: Strand; pivot: Place['pivot']; fall: number; shape: Shape }[] = [];
       let glow = 0;
       for (const item of held) {
-        const { element, x, y, near, phase, rank, turn, pivot } = item;
+        const { element, x, y, near, phase, rank, turn } = item;
         const slip = slipAt(seconds, phase);
         const fall = fallAt(eaten, turn, meal);
         // The closer to letting go, the more it shakes.
@@ -331,21 +407,25 @@ export function usePull(life: Life | null) {
           element.style.opacity = '0';
           continue;
         }
-        if (!item.strand && (spaghetti || !item.grasp)) take(item);
-        if (!spaghetti || !item.strand) {
+        if (!item.strand) take(item);
+        const { strand, grasp } = item;
+        if (!strand || !grasp) {
           element.style.opacity = (1 - fall).toFixed(3);
           continue;
         }
         element.style.opacity = '0';
         // From the moment it lets go, it no longer struggles.
-        const { shape, grasp } = item;
-        const loose = smoothstep(0, 0.12, fall);
-        const held = shape.map((n, i) => lerp(n, grasp?.[i] ?? n, loose)) as unknown as Shape;
-        spaghetti.draw(item.strand, fall, held, pivot);
-        threads++;
+        const shape = blend(item.shape, grasp, smoothstep(0, 0.12, fall));
+        falling.push({ strand, pivot: item.pivot, fall, shape });
         glow += Math.sin(Math.PI * clamp((fall - 0.35) / 0.65));
       }
-      if (spaghetti) spaghetti.canvas.hidden = threads === 0;
+      const painter = spaghetti;
+      if (painter && stage && falling.length) {
+        painter.begin(viewOf(stage));
+        for (const { strand, pivot, fall, shape } of falling)
+          painter.draw(strand, fall, shape, pivot);
+      }
+      if (painter) painter.canvas.hidden = falling.length === 0;
       tide.eaten = eaten;
       tide.meal = meal;
       tide.glow += (Math.min(1, glow) - tide.glow) * (1 - Math.exp(-delta * 4));
@@ -357,6 +437,7 @@ export function usePull(life: Life | null) {
     window.addEventListener('focusin', onFocus);
     return () => {
       cancelAnimationFrame(frame);
+      window.clearTimeout(early);
       window.removeEventListener('resize', resize);
       window.removeEventListener('scroll', forget);
       window.removeEventListener('pointermove', stir);

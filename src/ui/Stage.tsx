@@ -154,6 +154,7 @@ function createView(
     }
     engine.render(stateAt(life, time), delta, flight?.approach);
     tide.shadow = engine.shadow;
+    tide.tilt = engine.tilt;
     if (flight) flight.rendered = true;
     if (!canvas.dataset.ready) canvas.dataset.ready = 'true';
 

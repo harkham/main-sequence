@@ -252,6 +252,11 @@ export class Engine {
     this.#composer.render(delta);
   }
 
+  /** The sine of the height of the camera above the disc of a black hole: negative from below. */
+  get tilt() {
+    return this.#camera.position.y / this.#camera.position.length();
+  }
+
   /** Radius of the shadow of the black hole on the page, in pixels. */
   get shadow() {
     return (this.#shadow * this.#focal) / this.#camera.position.length();

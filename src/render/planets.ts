@@ -10,24 +10,25 @@ import {
   Vector3,
 } from 'three';
 import { type Life, type StarState, timeOfWeek } from '../core/life.ts';
-import { blackbody, clamp, lerp, smoothstep } from '../core/physics.ts';
+import { blackbody, clamp, smoothstep } from '../core/physics.ts';
 import { hash, random } from '../core/random.ts';
 import type { Contributor } from '../core/types.ts';
 import { holeRadius } from './direction.ts';
 import { NOISE_GLSL } from './noise.ts';
-import { type Feast, fallAt, lastArrival, PLUNGE_GLSL } from './plunge.ts';
+import { type Feast, fallAt, lastArrival, PLUNGE_GLSL, planetTurn, tideOf } from './plunge.ts';
 
 const SEGMENTS = 256;
 
-/** Planets are too small, and too far, for the real tide of 1.5 to show. */
-const TIDE = 11;
-/** When the first and the last planets start to fall, as places in the queue. */
-const FIRST_TURN = 0.08;
-const LAST_TURN = 0.9;
+/**
+ * Planets are too small, and too far, for the real tide to show. The far side of
+ * each takes this many times longer to fall than its near side.
+ */
+const DRAWN_OUT = 2.2;
+const STRONGEST_TIDE = 400;
 
 const planetVertex = /* glsl */ `
 uniform vec3 uPlace;
-uniform float uSize, uTime;
+uniform float uSize, uTime, uTide;
 varying float vFall;
 varying vec3 vNormalWorld;
 varying vec3 vObject;
@@ -38,9 +39,15 @@ void main() {
   vNormalWorld = normalize(mat3(modelMatrix) * normal);
   // The hole is at the centre of the orbit.
   vec3 p = uPlace + position * uSize;
-  vec2 fall = plunge(length(p) / length(uPlace), uTime, ${TIDE.toFixed(1)}, 0.75);
+  float far = length(uPlace);
+  float from = length(p);
+  vec3 fall = plunge(from / far, uTime, uTide, 0.75);
+  // Dust would end as thin as a hair. A stream of gas has some pressure.
+  vec3 centre = uPlace / far;
+  vec3 aim = normalize(centre + (p / from - centre) * pow(max(fall.x, 0.02), -0.25));
+  // It winds around the hole the way it was already going.
   float c = cos(fall.y), s = sin(fall.y);
-  p = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z) * fall.x;
+  p = vec3(c * aim.x + s * aim.z, aim.y, c * aim.z - s * aim.x) * from * fall.x;
   vFall = 1.0 - smoothstep(0.7, 0.97, fall.x);
   vec4 world = modelMatrix * vec4((p - uPlace) / uSize, 1.0);
   vWorld = world.xyz;
@@ -75,8 +82,8 @@ void main() {
   if (uTime > 0.0) {
     // The tide heats what it tears apart, until it glows like the disc.
     float r = length(vWorld) / uHole;
-    float heat = vFall * (1.0 - smoothstep(6.0, 14.0, r));
-    vec3 fire = mix(vec3(1.0, 0.66, 0.34) * 3.0, vec3(1.0, 0.27, 0.05), smoothstep(3.0, 11.0, r));
+    float heat = vFall * (1.0 - smoothstep(3.0, 9.0, r));
+    vec3 fire = mix(vec3(1.0, 0.7, 0.4) * 3.2, vec3(1.0, 0.22, 0.04), smoothstep(2.5, 7.5, r));
     color = mix(color, fire * (0.6 + 0.8 * n), heat);
     // Nothing comes back from the horizon, nor through the picture of the hole.
     float front = dot(normalize(vWorld), normalize(cameraPosition));
@@ -94,10 +101,10 @@ void main() {
   vAlong = uv.x;
   vAcross = uv.y * 2.0 - 1.0;
   float angle = uv.x * 6.28318530718;
-  vec2 p = vec2(cos(angle), sin(angle));
+  vec2 p = vec2(cos(angle), -sin(angle));
   mat4 mvp = projectionMatrix * modelViewMatrix;
   vec4 point = mvp * vec4(p.x, 0.0, p.y, 1.0);
-  vec4 tangent = mvp * vec4(-p.y, 0.0, p.x, 0.0);
+  vec4 tangent = mvp * vec4(p.y, 0.0, -p.x, 0.0);
   vec2 delta = (tangent.xy * point.w - point.xy * tangent.w) * uViewport;
   vec2 normal = vec2(-delta.y, delta.x) / max(length(delta), 1e-6);
   point.xy += normal * vAcross * 3.0 * point.w / uViewport;
@@ -179,6 +186,7 @@ export class PlanetSystem {
             uPlace: { value: new Vector3() },
             uSize: { value: 1 },
             uTime: { value: 0 },
+            uTide: { value: 1.5 },
             uHole: { value: 1 },
           },
           // The ones that fall are drawn over the hole, and fade.
@@ -217,7 +225,7 @@ export class PlanetSystem {
         // Kepler's third law. Outer planets take their time.
         speed: 0.42 / distance ** 1.5,
         arrival: timeOfWeek(life, contributor.firstWeek),
-        turn: lerp(FIRST_TURN, LAST_TURN, index / Math.max(1, contributors.length - 1)),
+        turn: planetTurn(index, contributors.length),
         fall: 0,
       };
     });
@@ -250,8 +258,9 @@ export class PlanetSystem {
       // Beside a black hole they stay out of its disc.
       const distance = planet.distance + push * (hole ? 5 * hole : 0.28 * planet.distance);
       const turn = (planet.phase + clock * planet.speed * 0.4) % 1;
+      // The same way round as the disc of a black hole, which comes from the same cloud.
       const angle = turn * Math.PI * 2;
-      body.position.set(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
+      body.position.set(Math.cos(angle) * distance, 0, -Math.sin(angle) * distance);
       const size = planet.radius * born;
       body.scale.setScalar(size);
       path.scale.setScalar(distance);
@@ -269,7 +278,9 @@ export class PlanetSystem {
       b.uPlace?.value.copy(body.position);
       if (b.uSize) b.uSize.value = size;
       if (b.uHole) b.uHole.value = hole || 1;
-      if (b.uTime) b.uTime.value = planet.fall * lastArrival(1 + size / distance, TIDE);
+      const tide = tideOf(distance - size, distance + size, DRAWN_OUT, STRONGEST_TIDE);
+      if (b.uTide) b.uTide.value = tide;
+      if (b.uTime) b.uTime.value = planet.fall * lastArrival(1 + size / distance, tide);
       const o = path.material.uniforms;
       o.uColor?.value.setRGB(...light);
       if (o.uHead) o.uHead.value = turn;

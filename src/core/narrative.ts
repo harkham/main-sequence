@@ -151,7 +151,8 @@ export interface Reading {
  * Each measurement of the star, next to the fact about the repository behind
  * it. Always four of them, so that the page does not jump between two acts.
  */
-export function readings(life: Life, state: StarState): Reading[] {
+/** `lost` is how many planets the black hole has eaten on screen. */
+export function readings(life: Life, state: StarState, lost = 0): Reading[] {
   const { history } = life;
   if (state.phase === 'nebula') {
     return [
@@ -165,7 +166,7 @@ export function readings(life: Life, state: StarState): Reading[] {
   const people = history.contributors.filter((c) => c.firstWeek <= state.week).length;
   const planets = (meaning: string): Reading => ({
     label: 'Planets',
-    value: String(people),
+    value: String(people - lost),
     meaning,
   });
   if (state.remnant === 'black-hole') {
@@ -178,7 +179,7 @@ export function readings(life: Life, state: StarState): Reading[] {
         value: formatRadius(state.radius),
         meaning: `could swallow ${sizeOf(state.radius).world.split(',')[0]}`,
       },
-      planets(fed ? 'at a safe distance' : 'left in the dark'),
+      planets(lost ? `${lost} swallowed` : fed ? 'at a safe distance' : 'left in the dark'),
     ];
   }
   if (state.remnant || state.phase === 'shedding') {

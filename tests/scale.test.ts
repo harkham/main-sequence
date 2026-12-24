@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BIRTH, BURN, buildLife, stateAt } from '../src/core/life.ts';
+import { readings } from '../src/core/narrative.ts';
 import { sizeOf } from '../src/core/scale.ts';
-import { fallAt } from '../src/render/plunge.ts';
+import { fallAt, lastArrival, planetTurn, tideOf } from '../src/render/plunge.ts';
 import { gripOf, mealOf, slipAt } from '../src/ui/pull.ts';
 import { history, recorded, weeks } from './histories.ts';
 
@@ -71,6 +72,36 @@ describe('the pull on the page', () => {
   it('eats nothing beside a star, nor when nobody feeds the hole', () => {
     expect(mealOf(buildLife(history(weeks(100, 100))))).toBe(0);
     expect(mealOf(buildLife(history(weeks(200, 8000)), { stopNow: true }))).toBe(0);
+  });
+
+  it('swallows the planets one by one, the closest first, and counts those that are left', () => {
+    const turns = Array.from({ length: 9 }, (_, i) => planetTurn(i, 9));
+    expect(turns).toEqual([...turns].sort((a, b) => a - b));
+    // The page loses something before the first planet goes, and after the last one.
+    expect(turns[0]).toBeGreaterThan(0);
+    expect(turns.at(-1)).toBeLessThan(1);
+    expect(planetTurn(0, 1)).toBe(turns[0]);
+
+    const linux = recorded.find((h) => h.repo === 'torvalds/linux');
+    if (!linux) throw new Error('Linux is not recorded');
+    const life = buildLife(linux);
+    const planets = (lost?: number) =>
+      readings(life, stateAt(life, life.duration), lost).find((r) => r.label === 'Planets');
+    const all = Number(planets()?.value);
+    expect(planets()?.meaning).toBe('at a safe distance');
+    expect(planets(2)).toMatchObject({ value: String(all - 2), meaning: '2 swallowed' });
+  });
+
+  it('draws out the small things as much as the large ones', () => {
+    // A large body: the real tide is enough.
+    expect(tideOf(100, 900, 2)).toBe(1.5);
+    // A small one, far away: the far side still takes twice as long as the near side.
+    const tide = tideOf(990, 1010, 2, 400);
+    expect(tide).toBeGreaterThan(30);
+    expect((1010 / 990) ** tide).toBeCloseTo(2);
+    expect(tideOf(999, 1001, 2, 10)).toBe(10);
+    // The far side is the last to arrive, later than the centre.
+    expect(lastArrival(1.01, tide)).toBeGreaterThan(1);
   });
 
   it('never lets go of anything', () => {
