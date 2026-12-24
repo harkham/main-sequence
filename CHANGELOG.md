@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/harkham/main-sequence/compare/v0.14.0...v0.15.0) (2026-12-24)
+
+
+### Features
+
+* show the planets beside their number, and keep their names readable ([7ee83c1](https://github.com/harkham/main-sequence/commit/7ee83c175f2fa793e2a7746eb2c7a42f00f59f66))
+
+
+### Bug fixes
+
+* stop the freezes near the end of a black hole, and let it eat the counts ([b2fb427](https://github.com/harkham/main-sequence/commit/b2fb427b0cfd3f8b11de98c877050c1e9a507ac5))
+
 ## [0.14.0](https://github.com/harkham/main-sequence/compare/v0.13.0...v0.14.0) (2026-12-24)
 
 
