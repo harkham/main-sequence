@@ -37,6 +37,7 @@ import { Gas } from './gas.ts';
 import { languageColor } from './languages.ts';
 import { createNoiseTexture } from './noise.ts';
 import { PlanetSystem, type PlanetView } from './planets.ts';
+import type { Feast } from './plunge.ts';
 import { Pulsar } from './pulsar.ts';
 import { Quality } from './quality.ts';
 import { BrightStars, bakeSky, SKY_GAIN } from './sky.ts';
@@ -94,9 +95,12 @@ export class Engine {
   #solid = 0;
   #veil = 0;
   #zoom = 1;
+  #shadow = 0;
 
   /** Login of the contributor whose planet is highlighted. */
   hovered: string | null = null;
+  /** What the black hole eats, and how much its disc flares up because of it, 0 to 1. */
+  feast: Readonly<Feast & { glow: number }> | undefined;
 
   constructor(canvas: HTMLCanvasElement, options: EngineOptions) {
     this.#reducedMotion = options.reducedMotion;
@@ -226,10 +230,12 @@ export class Engine {
 
     this.#moveCamera(state, delta, flash, approach);
     this.#star.update(state, radius, flareAt(life, state), clock, this.#camera);
-    this.#planets.update(state, clock, this.hovered, this.#camera.position);
+    this.#planets.update(state, clock, this.hovered, this.#camera.position, this.feast);
     this.#blast.update(blastAt(life, state));
     const hole = state.remnant === 'black-hole' ? holeRadius(state) : 0;
-    this.#hole.update(hole, hole ? smoothstep(1.2, 5, state.ejecta) : 0, state.accretion, clock);
+    const feed = state.accretion * (1 + 0.18 * (this.feast?.glow ?? 0));
+    this.#hole.update(hole, hole ? smoothstep(1.2, 5, state.ejecta) : 0, feed, clock);
+    this.#shadow = hole * 2.6;
     this.#pulsar.update(
       state.remnant === 'neutron-star' ? smoothstep(1.5, 6, state.ejecta) : 0,
       clock,
@@ -246,10 +252,19 @@ export class Engine {
     this.#composer.render(delta);
   }
 
+  /** Radius of the shadow of the black hole on the page, in pixels. */
+  get shadow() {
+    return (this.#shadow * this.#focal) / this.#camera.position.length();
+  }
+
+  /** Pixels covered by one unit, at one unit from the camera. */
+  get #focal() {
+    return this.#height / 2 / Math.tan((this.#camera.fov * Math.PI) / 360);
+  }
+
   /** Where the planets are on the page, for labels and for the pointer. */
   screenPlanets(): ScreenPlanet[] {
-    // Pixels covered by one unit, at one unit from the camera.
-    const focal = this.#height / 2 / Math.tan((this.#camera.fov * Math.PI) / 360);
+    const focal = this.#focal;
     const eye = this.#camera.position;
     return this.#planets.views().map((planet) => {
       const distance = planet.position.distanceTo(eye);

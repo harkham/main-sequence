@@ -60,7 +60,7 @@ As in the real sky, the ending depends on the mass:
 
 The heaviest projects do not wait for the end. At 40,000 commits a star cannot hold itself up any more: it explodes while people still work on it, and becomes a black hole. Every new commit falls in and makes it grow, without a limit. Its disc of gas shines with the pace of the project. If commits stop, the light goes out.
 
-VS Code collapsed in 2019 and three.js in 2022. [Linux](https://harkham.github.io/main-sequence/?repo=torvalds/linux) did in 2007, and is now 650 km across, 16 times wider than at its birth. The bigger ones pull on the text of the page and swallow it during the playback: a few letters for VS Code, everything for Linux. A button brings the page back, and nothing moves if your device asks for reduced motion.
+VS Code collapsed in 2019 and three.js in 2022. [Linux](https://harkham.github.io/main-sequence/?repo=torvalds/linux) did in 2007, and is now 650 km across, 16 times wider than at its birth. The bigger ones pull on the page and swallow it during the playback, planets included: a few letters for VS Code, everything for Linux. What falls is drawn out into threads, because its near side falls faster than its far side. A button brings the page back, and nothing moves if your device asks for reduced motion.
 
 The bar under the star is the whole life of the project, drawn as a spectrum: one line for each week of commits. Playback speeds up when nothing new happens, and slows down before the next event. The _Atlas_ places every star on a Hertzsprung-Russell diagram, the chart astronomers use to compare real ones.
 

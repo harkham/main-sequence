@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BIRTH, BURN, buildLife, stateAt } from '../src/core/life.ts';
 import { sizeOf } from '../src/core/scale.ts';
-import { fallAt, gripOf, mealOf, slipAt } from '../src/ui/pull.ts';
+import { fallAt } from '../src/render/plunge.ts';
+import { gripOf, mealOf, slipAt } from '../src/ui/pull.ts';
 import { history, recorded, weeks } from './histories.ts';
 
 describe('the size of a black hole', () => {

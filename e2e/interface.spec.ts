@@ -168,7 +168,9 @@ test.describe('a black hole', () => {
     await expect(back).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
     await page.keyboard.press('ArrowLeft');
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    // The button trembles: a robot would wait for it to stand still.
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+    await page.keyboard.press('Space');
     await page.mouse.move(5, 5);
     await expect(back).toBeVisible({ timeout: 120_000 });
     const opacity = (selector: string) =>

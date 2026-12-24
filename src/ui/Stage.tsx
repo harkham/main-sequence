@@ -3,6 +3,7 @@ import { dateOfWeek, plural } from '../core/format.ts';
 import { stateAt } from '../core/life.ts';
 import { smoothstep } from '../core/physics.ts';
 import type { Engine, ScreenPlanet } from '../render/engine.ts';
+import { tide } from './pull.ts';
 import { prefersReducedMotion, useStore } from './store.ts';
 
 /** How far from the edge of a planet the pointer can be, in pixels. */
@@ -140,6 +141,7 @@ function createView(
   observer.observe(host);
   resize();
 
+  engine.feast = tide;
   let loaded: unknown = null;
   let hovering = false;
   let welcomed = '';
@@ -151,6 +153,7 @@ function createView(
       loaded = life;
     }
     engine.render(stateAt(life, time), delta, flight?.approach);
+    tide.shadow = engine.shadow;
     if (flight) flight.rendered = true;
     if (!canvas.dataset.ready) canvas.dataset.ready = 'true';
 

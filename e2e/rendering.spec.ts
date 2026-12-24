@@ -79,6 +79,32 @@ test('draws a black hole that nobody feeds', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('draws out what a black hole swallows, and puts it back', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('./?repo=torvalds/linux');
+  await expect(page.locator('.stage canvas[data-ready]')).toBeAttached({ timeout: 120_000 });
+  await page.getByRole('slider').focus();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
+  // Only the playback feeds the hole.
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  // The button trembles: a robot would wait for it to stand still.
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.keyboard.press('Space');
+  await page.mouse.move(5, 5);
+  const threads = page.locator('.spaghetti');
+  await expect(threads).toBeVisible({ timeout: 60_000 });
+  // The element itself hides behind its picture, and cannot be clicked.
+  const hidden = page.locator('.panel [style*="opacity: 0"]').first();
+  await expect(hidden).toHaveCSS('pointer-events', 'none');
+  await page.keyboard.press('Escape');
+  await expect(threads).toBeHidden({ timeout: 60_000 });
+  await expect(page.locator('.panel [style*="opacity: 0"]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('flies from a galaxy into the WebGL scene before the first commit', async ({ page }) => {
   // The atlas has the actual history of atom/atom. Only the account needs a fixture.
   await page.route('https://api.github.com/users/atom/repos?*', (route) =>
