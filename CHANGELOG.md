@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.11.0](https://github.com/harkham/main-sequence/compare/v0.8.0...v0.11.0) (2026-12-24)
+
+
+### Features
+
+* add a studio to compare, film, extend and look inside a star ([6835cd4](https://github.com/harkham/main-sequence/commit/6835cd4cc6e08ac437c194496cf9031487c60bac))
+* collide two projects, with an ending that depends on their mass ([6835cd4](https://github.com/harkham/main-sequence/commit/6835cd4cc6e08ac437c194496cf9031487c60bac))
+* show the commit and GitHub star counts in large beside the star ([6835cd4](https://github.com/harkham/main-sequence/commit/6835cd4cc6e08ac437c194496cf9031487c60bac))
+* turn every GitHub star into a point of light around its repository ([6835cd4](https://github.com/harkham/main-sequence/commit/6835cd4cc6e08ac437c194496cf9031487c60bac))
+
+
+### Bug fixes
+
+* tell repositories from GitHub stars at the end of the account film ([6835cd4](https://github.com/harkham/main-sequence/commit/6835cd4cc6e08ac437c194496cf9031487c60bac))
+
 ## [0.8.0](https://github.com/harkham/main-sequence/compare/v0.7.1...v0.8.0) (2026-12-24)
 
 
