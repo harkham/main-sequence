@@ -7,6 +7,7 @@
  */
 
 import { clamp } from './physics.ts';
+import type { Remnant } from './types.ts';
 
 /** Up to here, each one follows its own orbit. */
 export const FREE = 100;
@@ -41,6 +42,10 @@ export function ringsOf(stars: number): Ring[] {
   }
   return rings;
 }
+
+/** A supernova blows them all away: nothing circles what it leaves. */
+export const scattered = (remnant: Remnant | null) =>
+  remnant === 'black-hole' || remnant === 'neutron-star';
 
 /** Seconds between the ignition of a star and the first point of light. */
 export const NOTICE = 0.85;

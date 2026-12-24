@@ -24,7 +24,7 @@ import { clamp, smoothstep } from '../core/physics.ts';
 import { type ProfileStory, RETURN, type Scene as Visit } from '../core/profile.ts';
 import { hash } from '../core/random.ts';
 import { replayAt, replayTiming } from '../core/replay.ts';
-import { NOTICE } from '../core/stargazers.ts';
+import { FREE, NOTICE } from '../core/stargazers.ts';
 import { BlackHole } from './black-hole.ts';
 import { Blast } from './blast.ts';
 import {
@@ -44,11 +44,13 @@ import { createNoiseTexture } from './noise.ts';
 import { PlanetSystem } from './planets.ts';
 import { replayFeast } from './plunge.ts';
 import {
+  besideRings,
   blastOf,
   burstOf,
   gasOf,
   type Portrait,
   portraitOf,
+  REACH,
   replayRadius,
   starOf,
 } from './portrait.ts';
@@ -148,6 +150,8 @@ export class Film {
       story,
       this.#portraits.map(({ range }, i) => ({
         range,
+        // A margin, because the near side of the rings looks larger.
+        reach: (story.scenes[i]?.project.stars ?? 0) > FREE ? REACH * 1.1 : 0,
         position: route[i] ?? new Vector3(),
       })),
     );
@@ -325,7 +329,7 @@ export class Film {
       let around = { radius: look.radius, left: 1 };
       if (scene && life && state) {
         this.#replay(scene, life, state, look, age, burst);
-        around = swarmAround(state, replayRadius(state));
+        around = swarmAround(state, this.#radiusOf(state, stars));
       } else {
         this.#radius = look.radius;
         this.#star.update(starOf(look, age), look.radius, burst * 1.3, clock, camera);
@@ -336,7 +340,8 @@ export class Film {
         stars,
         age: age - NOTICE,
         radius: around.radius,
-        room: Math.min(0.4, (0.6 * this.#width) / this.#height) * look.range,
+        room: Math.min(REACH, 0.4 * look.range),
+        thinnest: this.#narrow ? 0.2 : 0.45,
         lean: this.#leans[pose.active],
         gain: around.left * (1 - 0.9 * flash) * (1 - smoothstep(45, 90, distance)),
         clock,
@@ -387,7 +392,7 @@ export class Film {
       this.#planets.load(life);
       if (!this.#reducedMotion) this.#streams.load(life, replayTiming(scene, life).atWeek);
     }
-    const radius = replayRadius(state);
+    const radius = this.#radiusOf(state, scene.project.stars);
     const now = { ...portrait, radius, temperature: state.temperature, archived: false };
     const over = state.ejecta >= 0;
     const hole = state.remnant === 'black-hole' ? holeRadius(state) : 0;
@@ -407,6 +412,16 @@ export class Film {
     const solid = hole ? hole * 2.55 : state.ignition > 0.35 ? radius : 0;
     const gas = over ? gasAt(state, portrait.tint) : gasOf(now, age);
     this.#gas.update(gas, solid, portrait.seed, clock);
+  }
+
+  /** On an upright screen, the rings decide how far the camera stands. */
+  get #narrow() {
+    return this.#width < this.#height;
+  }
+
+  #radiusOf(state: StarState, stars: number) {
+    const radius = replayRadius(state);
+    return this.#narrow && stars > FREE ? besideRings(radius) : radius;
   }
 
   /** Where a repository is on the page, or null when it is out of the frame. */

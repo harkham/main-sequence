@@ -4,7 +4,7 @@ import { stageName } from './narrative.ts';
 import { blackbody, clamp, toCss } from './physics.ts';
 import { hash, random } from './random.ts';
 import { spectrum, starlight } from './spectrum.ts';
-import { FREE, RINGS, ringsOf } from './stargazers.ts';
+import { FREE, RINGS, ringsOf, scattered } from './stargazers.ts';
 import type { Contributor, Remnant } from './types.ts';
 
 const escapeXml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -130,7 +130,7 @@ ${story.lines
   const around = state.remnant
     ? { back: AROUND[state.remnant], front: '' }
     : orbits(history.contributors, radius, toCss(starlight(state)));
-  const crowd = gazers(history, radius);
+  const crowd = scattered(state.remnant) ? { back: '', front: '' } : gazers(history, radius);
   const body = hole
     ? `<ellipse cx="520" cy="86" rx="${disc}" ry="${tilt}" fill="none" stroke="${glow}" stroke-width="7" opacity="${shine}"/><circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="#000" stroke="${glow}" stroke-width="3" stroke-opacity="${Math.max(0.35, shine)}"/><path d="M${520 - disc} 86a${disc} ${tilt} 0 0 0 ${2 * disc} 0" fill="none" stroke="${glow}" stroke-width="7" stroke-opacity="${shine}"/>`
     : `${around.back}${crowd.back}<circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="url(#s)"/>${crowd.front}${around.front}`;

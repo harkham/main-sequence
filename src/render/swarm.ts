@@ -173,6 +173,8 @@ export interface SwarmView {
   radius: number;
   /** How far the rings may reach. */
   room: number;
+  /** How thin they may get for that, 1 being their usual width. */
+  thinnest?: number;
   lean?: Lean;
   gain?: number;
   clock: number;
@@ -254,14 +256,14 @@ export class Swarm {
     this.group.visible = false;
   }
 
-  update({ stars, age, radius, room, lean = LEAN, gain = 1, clock }: SwarmView) {
+  update({ stars, age, radius, room, thinnest = 0.45, lean = LEAN, gain = 1, clock }: SwarmView) {
     this.group.visible = stars > 0 && gain > 0.01 && age > -1;
     if (!this.group.visible) return;
     if (stars !== this.#stars) this.#count(stars);
     const uniforms = this.#uniforms;
     // A giant leaves less room: its rings are thinner, not cut by the frame.
     const inner = innerEdge(radius);
-    const scale = clamp((room - inner) / SPAN, 0.45, 1);
+    const scale = clamp((room - inner) / SPAN, thinnest, 1);
     const shown = gazersAt(stars, age);
     for (const [i, { from, to }] of this.#rings.entries())
       this.#dust[i + 1] = (i ? 0.2 : 0.07) * gain * clamp((shown - from) / (to - from));

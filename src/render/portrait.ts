@@ -63,6 +63,13 @@ export function portraitOf(project: Project, latest: number, tint: Rgb, index: n
 /** The size of a star whose life is known. The film likes them a little larger. */
 export const replayRadius = (state: StarState) => Math.min(2.5, displayRadius(state) * 1.3);
 
+/** How far from the centre the rings of a star may go in the film. */
+export const REACH = 2.9;
+
+/** The biggest giants are drawn smaller where their rings would not fit across the screen. */
+export const besideRings = (radius: number) =>
+  radius < 1.4 ? radius : 1.4 + 0.45 * (radius - 1.4);
+
 /** `age` is the number of seconds since the star lit up. */
 export function starOf(look: Portrait, age: number): StarState {
   const ignition = smoothstep(-0.35, 0.35, age);

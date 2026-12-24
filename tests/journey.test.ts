@@ -2,7 +2,7 @@ import type { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { profileStory } from '../src/core/profile.ts';
 import type { Project } from '../src/github/explore.ts';
-import { CLEARANCE, chart, DISC, plotJourney } from '../src/render/journey.ts';
+import { CLEARANCE, chart, DISC, FIELD_OF_VIEW, plotJourney } from '../src/render/journey.ts';
 import { portraitOf } from '../src/render/portrait.ts';
 
 const DAY = 86_400_000;
@@ -64,6 +64,33 @@ describe('the route of the camera', () => {
       }
     });
   }
+
+  it('steps back until the rings of a star fit across the screen, without a jump', () => {
+    const { story, stops } = film(9);
+    const reach = 3.2;
+    // Every other star has rings.
+    const poseAt = plotJourney(
+      story,
+      stops.map((stop, i) => ({ ...stop, reach: i % 2 ? reach : 0 })),
+    );
+    for (const aspect of [0.46, 0.75, 1.6]) {
+      const half = Math.tan((FIELD_OF_VIEW * Math.PI) / 360) * aspect;
+      for (const [i, { time, leave }] of story.scenes.entries()) {
+        const { position } = stops[i] as (typeof stops)[number];
+        for (const at of [time, (time + leave) / 2, leave]) {
+          const distance = poseAt(at, aspect).position.distanceTo(position);
+          if (i % 2) expect(distance * half).toBeGreaterThan(reach * 0.999);
+        }
+      }
+      let previous = poseAt(0, aspect);
+      for (let time = 1 / 120; time <= story.duration; time += 1 / 120) {
+        const pose = poseAt(time, aspect);
+        const height = Math.max(20, pose.position.distanceTo(pose.target));
+        expect(pose.position.distanceTo(previous.position) / height).toBeLessThan(0.12);
+        previous = pose;
+      }
+    }
+  });
 
   it('changes the star in detail only when neither is close', () => {
     const { story, stops, poseAt } = film(9);

@@ -59,7 +59,7 @@ describe('card', () => {
     expect(renderCard(buildLife({ ...living, archived: true }))).toContain('>Dormant black hole<');
   });
 
-  it('draws the GitHub stars, one dot each and then in rings, but none around a black hole', () => {
+  it('draws the GitHub stars, one dot each and then in rings, but none after a supernova', () => {
     const card = (stars: number, pace = 10) =>
       renderCard(buildLife(history(weeks(100, pace), { stars })));
     const dots = (svg: string) => svg.match(/h0/g)?.length ?? 0;
@@ -72,6 +72,9 @@ describe('card', () => {
     expect(dots(card(90_352))).toBe(100);
     expect(card(90_352)).toContain('stroke-dasharray');
     expect(card(90_352, 500)).not.toContain('stroke-dasharray');
+    const pulsar = buildLife(history(weeks(100, 100), { stars: 90_352 }), { stopNow: true });
+    expect(renderCard(pulsar)).toContain('>Pulsar');
+    expect(renderCard(pulsar)).not.toMatch(/stroke-dasharray|h0/);
   });
 
   it('cannot be used to inject markup', () => {
@@ -94,13 +97,13 @@ describe('art direction', () => {
     }
   });
 
-  it('lets a blast shake the GitHub stars, and only a black hole lose them', () => {
+  it('keeps the GitHub stars until a supernova blows them away', () => {
     for (const h of recorded) {
       const life = buildLife(h, { stopNow: true });
       const before = swarmAround(stateAt(life, BIRTH + 1), 1);
       expect(before).toEqual({ radius: 1, left: 1 });
       const { left, radius } = swarmAround(stateAt(life, life.duration), 0);
-      expect(left).toBe(life.fate === 'black-hole' ? 0 : 1);
+      expect(left).toBe(life.fate === 'white-dwarf' ? 1 : 0);
       if (left) expect(radius).toBeLessThan(0.5);
     }
   });

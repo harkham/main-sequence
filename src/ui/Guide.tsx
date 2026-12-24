@@ -15,7 +15,7 @@ const READING = [
   ['The main language', 'The colour of the cloud it is born in.'],
   [
     'Each GitHub star',
-    'A golden point of light in orbit: six stars, six lights. Past a hundred, they gather in rings, and every tenfold adds one. They never change the mass, and a black hole keeps none of them.',
+    'A golden point of light in orbit: six stars, six lights. Past a hundred, they gather in rings, and every tenfold adds one. They never change the mass, and a supernova blows them all away.',
   ],
 ] as const;
 

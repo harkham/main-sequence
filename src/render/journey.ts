@@ -69,6 +69,8 @@ export interface Stop {
   position: Vector3;
   /** How close the camera comes to it. */
   range: number;
+  /** What must fit across the frame around it, from the centre. */
+  reach?: number;
 }
 
 export interface Pose {
@@ -103,6 +105,9 @@ export function plotJourney(story: ProfileStory, stops: Stop[]) {
 
   /** Narrow screens step back, or a star would fill them. */
   let retreat = 1;
+  /** Half of the width that the camera sees, one unit away. */
+  let half = 1;
+  const closest = ({ range, reach = 0 }: Stop) => Math.max(range * retreat, reach / half);
 
   function orbit(i: number, time: number): Offset {
     const scene = scenes[i];
@@ -116,7 +121,7 @@ export function plotJourney(story: ProfileStory, stops: Stop[]) {
       rise:
         lerp(path.riseStart, path.riseEnd, eased) +
         (i % 2 ? -0.16 : 0.24) * Math.sin(Math.PI * eased),
-      distance: stop.range * retreat * (1 + 0.45 * (1 - t) ** 2),
+      distance: closest(stop) * (1 + 0.45 * (1 - t) ** 2),
     };
   }
 
@@ -156,9 +161,7 @@ export function plotJourney(story: ProfileStory, stops: Stop[]) {
     // Brush past the star, close enough to cross its corona.
     const travelled = s * length;
     const swerve =
-      CLEARANCE *
-      smoothstep(0, from.range * retreat * 0.8, travelled) *
-      (1 - smoothstep(0.35, 0.92, s));
+      CLEARANCE * smoothstep(0, closest(from) * 0.8, travelled) * (1 - smoothstep(0.35, 0.92, s));
     const position = from.position
       .clone()
       .add(toVector(orbit(i, time)))
@@ -180,6 +183,7 @@ export function plotJourney(story: ProfileStory, stops: Stop[]) {
   /** `aspect` is the width of the frame over its height, `drift` slowly turns the last shot. */
   return (time: number, aspect: number, drift = 0): Pose => {
     retreat = Math.max(1, Math.min(1.55, 0.8 / aspect));
+    half = Math.tan((FIELD_OF_VIEW * Math.PI) / 360) * aspect;
     const far = Math.max(1040, (DISC * 0.94) / Math.tan((FIELD_OF_VIEW * Math.PI) / 360) / aspect);
     const first = scenes[0];
     if (!first || time < first.arrive) {

@@ -16,7 +16,7 @@ import {
 import type { Life, StarState } from '../core/life.ts';
 import { clamp, lerp, smoothstep } from '../core/physics.ts';
 import { hash, random } from '../core/random.ts';
-import { gatherSeconds } from '../core/stargazers.ts';
+import { gatherSeconds, scattered } from '../core/stargazers.ts';
 import {
   collisionResult,
   elapsed,
@@ -369,7 +369,7 @@ export class Observatory {
 
   /**
    * GitHub stars leave one ring after the other before the encounter, and gather
-   * again around what is left. A black hole keeps none.
+   * again around the star that is left, if there is one.
    */
   #crowd(
     pair: readonly [StarState, StarState],
@@ -395,7 +395,7 @@ export class Observatory {
       });
     }
     const age = time - IMPACT - 4.5;
-    if (age < -1 || body.remnant === 'black-hole') return;
+    if (age < -1 || scattered(body.remnant)) return;
     const [swarm] = this.#swarms;
     swarm.group.position.set(0, 0, 0);
     swarm.update({

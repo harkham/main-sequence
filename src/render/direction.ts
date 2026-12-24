@@ -6,6 +6,7 @@
 
 import { BIRTH, BURN, type Life, type StarState } from '../core/life.ts';
 import { blackbody, clamp, lerp, smoothstep } from '../core/physics.ts';
+import { scattered } from '../core/stargazers.ts';
 import type { BlastProfile } from './blast.ts';
 
 export type Rgb = readonly [number, number, number];
@@ -45,15 +46,15 @@ export function displayRadius(state: StarState): number {
 }
 
 /**
- * GitHub stars circle at a distance from `radius`. A blast throws them back for a
- * while, and the one that leaves a black hole blows them away for good.
+ * GitHub stars circle at a distance from `radius`. A supernova blows them away for
+ * good. The gentle end of a small star only pushes them back for a while.
  */
 export function swarmAround({ remnant, ejecta }: StarState, surface: number) {
   const blown = Math.max(0, ejecta);
-  const hole = remnant === 'black-hole';
+  const lost = scattered(remnant);
   return {
-    radius: Math.max(0.35, surface) + (hole ? 4 * blown : 1.5 * blown * Math.exp(1 - blown)),
-    left: hole ? 1 - smoothstep(0.1, 1.5, blown) : 1,
+    radius: Math.max(0.35, surface) + (lost ? 4 * blown : 1.5 * blown * Math.exp(1 - blown)),
+    left: lost ? 1 - smoothstep(0.1, 1.5, blown) : 1,
   };
 }
 
