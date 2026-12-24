@@ -534,12 +534,51 @@ body:has(.studio[open]) {
   }
 }
 
-.subtitles .commit-count {
-  display: block;
+.subtitles .counts {
+  display: flex;
+  justify-content: center;
   margin-bottom: 4px;
 }
-.subtitles .commit-count strong {
+/* Both numbers grow away from the middle, so neither pushes the other. */
+.subtitles .counts:has(.star-count) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 26px;
+  .star-count {
+    justify-self: end;
+  }
+  .commit-count {
+    justify-self: start;
+  }
+}
+.subtitles .star-count {
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.subtitles .star-count svg {
+  width: 1.5rem;
+  margin-right: 0.3em;
+  vertical-align: -0.1em;
+}
+.subtitles .star-count .date {
+  display: none;
+}
+.subtitles .counts strong {
   font-size: clamp(1.75rem, 3.2vw, 2.7rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+@media (max-width: 600px) {
+  .subtitles .counts:has(.star-count) {
+    grid-template-columns: 1fr;
+    .star-count,
+    .commit-count {
+      justify-self: center;
+    }
+  }
 }
 .pair-data .commit-count {
   margin: 3px 0;
@@ -557,7 +596,7 @@ body:has(.studio[open]) {
     bottom: 20%;
     padding: 4px 12px;
   }
-  .subtitles .commit-count strong {
+  .subtitles .counts strong {
     font-size: 1.3rem;
   }
 }

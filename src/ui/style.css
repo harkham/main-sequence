@@ -495,6 +495,81 @@ main {
   font-weight: 400;
 }
 
+/* On the line of the reading that counts them, after the number. */
+.planets {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  margin: -28px 0 -4px 12.8rem;
+  white-space: nowrap;
+}
+
+.planets p {
+  color: var(--ink-soft);
+}
+
+.planets ul:empty {
+  display: none;
+}
+
+/* A name can reach the rings of the star. */
+.planets p:has(strong) {
+  padding: 2px 9px;
+  border-radius: 7px;
+  background: rgb(5 7 14 / 0.82);
+}
+
+.planets strong {
+  color: var(--ink);
+}
+
+@media (min-width: 721px) {
+  /* Said at the end of the row instead. */
+  .panel .readings:has(+ .planets) div:last-child .meaning {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .panel .readings:has(+ .planets) div:last-child {
+    position: relative;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1100px) {
+  /* The star is close. Only a pointed planet says its name. */
+  .planets ul:not(:empty) + p:not(:has(strong)) {
+    display: none;
+  }
+}
+
+.planets ul {
+  display: flex;
+  margin: 0 0 0 -4px;
+  padding: 0;
+  list-style: none;
+}
+
+.planets button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 32px;
+  padding: 0;
+}
+
+.planets svg {
+  transition: scale 0.2s;
+}
+
+.planets button:is(:hover, :focus-visible) svg {
+  scale: 1.25;
+}
+
 .commit-count {
   display: inline-block;
   color: white;
@@ -766,10 +841,12 @@ main {
   left: 0;
   z-index: 1;
   opacity: 0;
-  font-size: 0.9375rem;
+  font-size: 0.8125rem;
   font-weight: 600;
+  line-height: 1.4;
   text-shadow:
-    0 0 4px #000,
+    0 0 3px #000,
+    0 0 5px #000,
     0 0 14px #000;
   white-space: nowrap;
   pointer-events: none;
@@ -1240,8 +1317,28 @@ main {
     font-size: 0.9375rem;
   }
 
+  /* A line of its own, and a tap opens a planet. */
+  .planets {
+    height: 32px;
+    margin: 0 0 0 -4px;
+  }
+
+  /* Nine of them fit on the narrowest phone. */
+  .planets button {
+    width: min(34px, 9.6vw);
+  }
+
+  .caption {
+    min-height: 6rem;
+    margin-top: 12px;
+  }
+
+  .planets p {
+    display: none;
+  }
+
   .fate {
-    margin-top: 10px;
+    margin-top: 2px;
   }
 
   .fate p {

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { dateOfWeek, plural } from '../core/format.ts';
 import { stateAt } from '../core/life.ts';
-import { smoothstep } from '../core/physics.ts';
 import type { Engine, ScreenPlanet } from '../render/engine.ts';
+import { type Box, nameTop, placeNames, type Side } from './labels.ts';
 import { tide } from './pull.ts';
 import { hear } from './sound.ts';
 import { starScene } from './soundtrack.ts';
@@ -10,8 +10,6 @@ import { prefersReducedMotion, useStore } from './store.ts';
 
 /** How far from the edge of a planet the pointer can be, in pixels. */
 const REACH = 14;
-/** How long a newcomer's name stays beside its planet, in seconds of playback. */
-const WELCOME = 2.6;
 
 /** Draws one frame, and tells where the beam of a pulsar is. See Pulsar.sweep. */
 type View = (delta: number) => number | undefined;
@@ -19,10 +17,10 @@ type View = (delta: number) => number | undefined;
 /** Owns the canvas and the playback clock. */
 export function Stage() {
   const host = useRef<HTMLDivElement>(null);
-  const names = useRef(new Map<string, HTMLElement>());
+  const names = useRef(new Map<string, Name>());
   const view = useRef<View | null>(null);
   const [hovered, setHovered] = useState<ScreenPlanet | null>(null);
-  const [newcomers, setNewcomers] = useState<string[]>([]);
+  const [named, setNamed] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
   const startWeek = useStore((s) => s.life?.history.startWeek ?? 0);
 
@@ -68,7 +66,7 @@ export function Stage() {
           const engine = new Engine(canvas, { reducedMotion: prefersReducedMotion() });
           const show = createView(element, canvas, engine, {
             onHover: setHovered,
-            onNewcomers: setNewcomers,
+            onNamed: setNamed,
             names: names.current,
           });
           view.current = show.view;
@@ -92,13 +90,19 @@ export function Stage() {
 
   return (
     <div className="stage" ref={host} aria-hidden="true">
-      {newcomers.map((login) => (
+      {named.map((login) => (
         <span
           key={login}
           className="planet-name"
           ref={(node) => {
-            if (node) names.current.set(login, node);
-            else names.current.delete(login);
+            // Called again on every render: a name that is there keeps its opacity.
+            if (node && names.current.get(login)?.node !== node)
+              names.current.set(login, {
+                node,
+                width: node.offsetWidth,
+                opacity: 0,
+                side: 'above',
+              });
           }}
         >
           {login}
@@ -116,10 +120,18 @@ export function Stage() {
   );
 }
 
+/** The name above a planet. Its width is read once, not on every frame. */
+interface Name {
+  node: HTMLElement;
+  width: number;
+  opacity: number;
+  side: Side;
+}
+
 interface Labels {
   onHover(planet: ScreenPlanet | null): void;
-  onNewcomers(logins: string[]): void;
-  names: Map<string, HTMLElement>;
+  onNamed(logins: string[]): void;
+  names: Map<string, Name>;
 }
 
 /** Puts the engine on the page, with its labels and its pointer. */
@@ -175,7 +187,9 @@ function createView(
   engine.feast = tide;
   let loaded: unknown = null;
   let hovering = false;
-  let welcomed = '';
+  let listed = '';
+  let page = survey(host);
+  let surveyed = 0;
   const view = (delta: number) => {
     const current = useStore.getState();
     const { intro, flight, studio } = current;
@@ -195,22 +209,43 @@ function createView(
     const planets = studio ? [] : engine.screenPlanets().filter((planet) => !planet.hidden);
     const near = pointer && nearest(planets, pointer);
     canvas.style.cursor = near && !intro ? 'pointer' : '';
-    engine.hovered = near?.login ?? null;
+    engine.hovered = near?.login ?? current.pointed;
     if (near || hovering) labels.onHover(near);
     hovering = near !== null;
 
-    const fresh = intro ? [] : newcomersOf(planets, time, host.clientWidth, host.clientHeight);
-    const key = fresh.map((p) => p.login).join();
-    if (key !== welcomed) labels.onNewcomers(fresh.map((p) => p.login));
-    welcomed = key;
-    for (const { login, x, y, size, arrival } of fresh) {
-      const node = labels.names.get(login);
-      if (!node) continue;
-      const age = time - arrival;
-      node.style.translate = `${x + size + 8}px ${y - 12}px`;
-      node.style.opacity = String(
-        smoothstep(0.1, 0.5, age) * (1 - smoothstep(WELCOME - 0.6, WELCOME, age)),
-      );
+    const named = intro || studio ? [] : engine.screenPlanets();
+    const key = named.map((p) => p.login).join();
+    if (key !== listed) labels.onNamed(named.map((p) => p.login));
+    listed = key;
+    if (!named.length) return engine.beam;
+    if (performance.now() - surveyed > 500) {
+      page = survey(host);
+      surveyed = performance.now();
+    }
+    // The card of a planet under the pointer already says its name.
+    const plates = placeNames(
+      named
+        .filter((p) => !p.hidden && p.login !== near?.login && time - p.arrival > 0.1)
+        .map((p) => {
+          const name = labels.names.get(p.login);
+          return { ...p, width: name?.width ?? 0, side: name?.opacity ? name.side : null };
+        }),
+      page.sky,
+      page.texts,
+    );
+    for (const { login, x, y, size } of named) {
+      const name = labels.names.get(login);
+      if (!name) continue;
+      const plate = plates.get(login);
+      // It fades out before it changes sides.
+      if (plate && name.opacity < 0.02) name.side = plate.side;
+      const wanted = plate?.side === name.side ? 1 : 0;
+      name.opacity += (wanted - name.opacity) * (1 - Math.exp(-delta * 7));
+      if (!wanted && name.opacity < 0.01) name.opacity = 0;
+      const left = plate?.x ?? x - name.width / 2;
+      const top = nameTop({ y, size }, name.side);
+      name.node.style.translate = `${left}px ${top}px`;
+      name.node.style.opacity = name.opacity.toFixed(3);
     }
     return engine.beam;
   };
@@ -220,26 +255,46 @@ function createView(
     engine.dispose();
     canvas.remove();
     labels.onHover(null);
-    labels.onNewcomers([]);
+    labels.onNamed([]);
   };
   return { view, stop };
 }
 
-/** Planets that have just appeared, where a name would not cover anything. */
-function newcomersOf(planets: ScreenPlanet[], time: number, width: number, height: number) {
-  const kept: ScreenPlanet[] = [];
-  for (const planet of planets) {
-    const age = time - planet.arrival;
-    if (age < 0.1 || age > WELCOME) continue;
-    // Keep clear of the panel: on the left of wide screens, at the bottom of tall ones.
-    const clear = width > height ? planet.x > width * 0.42 : planet.y < height * 0.42;
-    if (!clear || planet.x > width - 130) continue;
-    const collides = kept.some(
-      (other) => Math.abs(other.x - planet.x) < 130 && Math.abs(other.y - planet.y) < 24,
-    );
-    if (!collides) kept.push(planet);
-  }
-  return kept;
+const TEXTS =
+  '.owner > *, .name, .progress-line > *, .caption > *, .readings :is(dt, dd), .planets > *, .fate > *, .hole-size';
+
+/** The sky between the masthead and the timeline, and the texts in front of it. */
+function survey(host: HTMLElement): { sky: Box; texts: Box[] } {
+  const stage = host.getBoundingClientRect();
+  const inside = ({ left, top, width, height }: DOMRect): Box => ({
+    x: left - stage.left,
+    y: top - stage.top,
+    width,
+    height,
+  });
+  const boxOf = (element: Element) => inside(element.getBoundingClientRect());
+  /** Line by line: a paragraph leaves some sky after its last word. */
+  const linesOf = (element: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return [...range.getClientRects()].map(inside);
+  };
+  const edge = (selector: string) => {
+    const element = document.querySelector(selector);
+    return element && boxOf(element);
+  };
+  const above = edge('.masthead');
+  const top = above ? above.y + above.height : 0;
+  const bottom = edge('.timeline')?.y ?? stage.height;
+  // On a tall screen the panel is one block of text, with no sky in it.
+  const texts =
+    stage.width > stage.height
+      ? [...document.querySelectorAll(TEXTS)].flatMap(linesOf)
+      : [...document.querySelectorAll('.panel, .hole-size')].map(boxOf);
+  return {
+    sky: { x: 8, y: top, width: stage.width - 16, height: bottom - top },
+    texts: texts.filter((box) => box.width > 1),
+  };
 }
 
 /** Below and to the right, but never out of the window nor under the timeline. */

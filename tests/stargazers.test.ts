@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildLife } from '../src/core/life.ts';
+import { BIRTH, buildLife } from '../src/core/life.ts';
 import { profileStory } from '../src/core/profile.ts';
 import { replayAt } from '../src/core/replay.ts';
 import {
   FREE,
+  gatheredAt,
   gatherSeconds,
   gazersAt,
   MOST,
@@ -30,6 +31,17 @@ describe('GitHub stars', () => {
     const beat = gatherSeconds(99) - gatherSeconds(9);
     expect(gatherSeconds(99_999) - gatherSeconds(9999)).toBeCloseTo(beat);
     expect(gatherSeconds(1e6)).toBeLessThan(3.5);
+  });
+
+  it('sets off when the star is born, like the rings of its page', () => {
+    const life = buildLife(history([50, 50, 50], { stars: 60_643 }));
+    expect(gatheredAt(life, 0)).toBe(0);
+    expect(gatheredAt(life, BIRTH)).toBe(0);
+    const midway = gatheredAt(life, BIRTH + gatherSeconds(60_643) / 2);
+    expect(midway).toBeGreaterThan(100);
+    expect(midway).toBeLessThan(1000);
+    expect(gatheredAt(life, BIRTH + gatherSeconds(60_643))).toBe(60_643);
+    expect(gatheredAt(life, life.duration)).toBe(60_643);
   });
 
   it('gathers in one more ring at every tenfold past a hundred', () => {

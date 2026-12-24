@@ -66,6 +66,8 @@ export interface Store {
   swallowed: 'none' | 'part' | 'all';
   /** How many planets it has eaten so far. */
   lostPlanets: number;
+  /** The contributor pointed at in the panel. Their planet lights up in the scene. */
+  pointed: string | null;
   /** Whether the visitor took the page back. It lasts until the story starts over. */
   resisting: boolean;
   release(): void;
@@ -134,6 +136,7 @@ export const useStore = create<Store>()((set, get) => {
     error: null,
     swallowed: 'none',
     lostPlanets: 0,
+    pointed: null,
     resisting: false,
     release: () => set({ swallowed: 'none', resisting: true }),
     drawing: 'ok',

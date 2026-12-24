@@ -160,6 +160,36 @@ test.describe('the timeline', () => {
     await bar.press('ArrowLeft');
     await expect(count).toHaveText('11');
   });
+  test('counts the GitHub stars as they arrive, on the page and in Cinema', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./?repo=atom/atom');
+    const bar = slider(page);
+    const shown = page.locator('.panel .star-count');
+    const total = await shown.locator('strong').innerText();
+    await bar.press('Home');
+    await expect(shown).toBeHidden();
+    for (let i = 0; i < 7; i++) await bar.press('ArrowRight');
+    await expect(shown).toBeVisible();
+    const midway = await shown.locator('strong').innerText();
+    expect(midway).not.toBe(total);
+    await page.locator('.studio-open').click();
+    await expect(page.locator('.subtitles .star-count strong')).toHaveText(midway);
+  });
+  test('shows the planets one by one, and leads to each of them', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./?repo=atom/atom');
+    const planets = page.getByRole('list', { name: 'Planets' }).getByRole('button');
+    const reading = page.locator('.panel .readings > div', { hasText: 'Planets' }).locator('dd');
+    await expect(planets).toHaveCount(Number(await reading.first().innerText()));
+    const label = (await planets.first().getAttribute('aria-label')) ?? '';
+    await planets.first().hover();
+    await expect(page.locator('.planets p')).toHaveText(label.replace(',', ''));
+    await planets.first().click();
+    await expect(page.getByLabel('Contributor planet')).toHaveValue(label.split(',')[0] ?? '');
+    await page.keyboard.press('Escape');
+    await slider(page).press('Home');
+    await expect(planets).toHaveCount(0);
+  });
   test('jumps to an event', async ({ page }) => {
     await page.goto('./?repo=request/request');
     await page.getByRole('button', { name: 'Go to: Nova' }).first().click();

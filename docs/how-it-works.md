@@ -16,15 +16,15 @@ Open a repository and watch the first 2.5 seconds. Dust drifts, spirals inward a
 
 It takes **five commits** to light a star. With one to four, the dust stays in suspension: it gets denser with each commit, and every one of them remains visible as a brighter grain. The fifth makes the cloud fall in, whether it comes in the first week or years later. [The first version of this project](https://harkham.github.io/main-sequence/?repo=harkham/main-sequence&demo) had four commits, so it is still a cloud. A cloud that gets no more commits never burns, so it has no ending either.
 
-| In the repository                                           | In the sky                                                                                                   |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| All its commits                                             | Its mass. A hundred commits weigh one Sun                                                                    |
-| The pace of commits, compared with the project's own record | Its fuel. At full pace the star is hot, blue and compact. When commits slow down, it swells into a red giant |
-| The nine busiest people                                     | Its planets, in order of arrival. Point at one to see who it is                                              |
-| 30% of the code deleted in one week                         | A nova                                                                                                       |
-| The main language                                           | The colour of the cloud it is born in                                                                        |
-| Each GitHub star                                            | A golden point of light. Past a hundred they form rings, one more per tenfold. They never change the mass    |
-| An archive, or a year without a commit                      | The end of the fuel, and of the star                                                                         |
+| In the repository                                           | In the sky                                                                                                                                   |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| All its commits                                             | Its mass. A hundred commits weigh one Sun                                                                                                    |
+| The pace of commits, compared with the project's own record | Its fuel. At full pace the star is hot, blue and compact. When commits slow down, it swells into a red giant                                 |
+| The nine busiest people                                     | Its planets, in order of arrival, with their names beside them. Point at one, in the sky or in the row beside their number, to see who it is |
+| 30% of the code deleted in one week                         | A nova                                                                                                                                       |
+| The main language                                           | The colour of the cloud it is born in                                                                                                        |
+| Each GitHub star                                            | A golden point of light. Past a hundred they form rings, one more per tenfold. They never change the mass                                    |
+| An archive, or a year without a commit                      | The end of the fuel, and of the star                                                                                                         |
 
 As in the real sky, the ending depends on the mass:
 
@@ -90,7 +90,7 @@ The maps work without WebGL. Each page shows up to 12 repositories or 24 folders
 Open a repository and choose **Studio ↗** beside its owner. The three previews on the home page play Linux and Atom or put React and Svelte in orbit together. All three use recorded histories and require no GitHub API calls.
 
 - **Compare** puts two projects in orbit around their common centre of mass. Try React with Linux. Drag the shared slider to compare the same fraction of each story, or press **Play both**. The dates can differ. Both need at least five commits, because a cloud has no surface to collide with. **Collide** lets them fall into each other in an 18-second film that you can scrub. **Reset orbits** restores the pair.
-- **Cinema** follows the star with a moving camera and slows down supernovas. The controls fade as you watch. **Record 9:16** records from the current frame to the end or until you choose **Stop & save**. The browser crops the scene, adds captions and saves a 720 × 1280 WebM or MP4 locally, with the sound if it is on, at full level whatever your volume. This needs WebGL 2, canvas capture and MediaRecorder. Frame rate depends on the device.
+- **Cinema** follows the star with a moving camera, counts GitHub stars and commits as they arrive, and slows down supernovas. The controls fade as you watch. **Record 9:16** records from the current frame to the end or until you choose **Stop & save**. The browser crops the scene, adds captions and saves a 720 × 1280 WebM or MP4 locally, with the sound if it is on, at full level whatever your volume. This needs WebGL 2, canvas capture and MediaRecorder. Frame rate depends on the device.
 - **Planets** visits the most active contributors. Click a planet in the regular view or select a name in Studio. The login seeds the terrain and ring tilt, and the number of commits sets its relative size. **Visit galaxy** opens the contributor’s public projects.
 - **Future** appends up to fifty years of hypothetical weekly activity to a copy of the snapshot. Set the rate to zero to see the star run out of fuel. Closing the tool restores the original history.
 - **Behind the scenes** exposes the live frame rate, draw calls, rendered points, mesh and individual effects. Move a ray past the horizon in a cross-section of the black-hole shader and explore the GLSL source.

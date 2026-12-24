@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { dateOfWeek, formatMonth, plural } from '../core/format.ts';
 import type { Life, StarState } from '../core/life.ts';
 import { captionAt } from '../core/narrative.ts';
+import { gatheredAt } from '../core/stargazers.ts';
 import { summary } from '../core/studio.ts';
 import { slugOf } from '../github/atlas.ts';
 import type { ViewOptions } from '../render/view.ts';
 import { CommitCount } from './CommitCount.tsx';
+import { StarCount } from './GitHubStars.tsx';
 import { soundTrack } from './sound.ts';
 import { useStore } from './store.ts';
 
@@ -55,6 +57,13 @@ function frame(
   ctx.shadowBlur = 12;
   ctx.font = 'bold 52px system-ui';
   ctx.fillText(plural(state.commits, 'commit'), 360, 176, 640);
+  const stars = gatheredAt(life, state.time);
+  if (stars > 0) {
+    ctx.font = '600 34px system-ui';
+    ctx.fillStyle = '#ffd98a';
+    ctx.fillText(`★ ${plural(stars, 'GitHub star')}`, 360, 228, 640);
+    ctx.fillStyle = 'white';
+  }
   ctx.restore();
   const { title, text } = subtitle(life, state);
   ctx.font = 'bold 47px system-ui';
@@ -188,7 +197,10 @@ export function Cinema({ life, view }: { life: Life; view: ViewOptions }) {
   return (
     <>
       <div className="subtitles">
-        <CommitCount star={star} />
+        <div className="counts">
+          <StarCount total={life.history.stars} shown={gatheredAt(life, star.time)} />
+          <CommitCount star={star} />
+        </div>
         <strong>{title}</strong>
         <p>{text}</p>
       </div>

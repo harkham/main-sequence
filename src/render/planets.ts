@@ -11,7 +11,7 @@ import {
 } from 'three';
 import { BIRTH, BURN, type Life, type StarState, timeOfWeek } from '../core/life.ts';
 import { blackbody, clamp, smoothstep } from '../core/physics.ts';
-import { hash, random } from '../core/random.ts';
+import { planetOf, planetSize } from '../core/planet.ts';
 import type { Contributor } from '../core/types.ts';
 import { holeRadius } from './direction.ts';
 import { NOISE_GLSL } from './noise.ts';
@@ -164,11 +164,9 @@ export class PlanetSystem {
     const { contributors } = life.history;
     const biggest = Math.max(1, ...contributors.map((c) => c.commits));
     this.#planets = contributors.map((contributor, index) => {
-      const next = random(hash(contributor.login));
-      const share = contributor.commits / biggest;
-      const radius = 0.05 + 0.13 * share ** 0.4;
-      const distance = 3.15 + index * 0.52 + next() * 0.12;
-      const hue = next();
+      const { stray, ground, clouds, next } = planetOf(contributor.login);
+      const radius = 0.05 + 0.13 * planetSize(contributor.commits, biggest);
+      const distance = 3.15 + index * 0.52 + stray * 0.12;
       const body = new Mesh(
         this.#sphere,
         new ShaderMaterial({
@@ -176,8 +174,8 @@ export class PlanetSystem {
           fragmentShader: planetFragment,
           uniforms: {
             uNoise: { value: this.#noise },
-            uBase: { value: new Color().setHSL(hue, 0.42, 0.22) },
-            uAccent: { value: new Color().setHSL((hue + 0.09) % 1, 0.5, 0.58) },
+            uBase: { value: new Color().setHSL(...ground) },
+            uAccent: { value: new Color().setHSL(...clouds) },
             uLight: { value: new Color() },
             uSeed: { value: next() * 100 },
             uBands: { value: radius > 0.12 ? 1 : 0 },

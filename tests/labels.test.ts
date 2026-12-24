@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { type Labelled, overlaps, placeLabels } from '../src/ui/labels.ts';
+import { type Labelled, overlaps, placeLabels, placeNames } from '../src/ui/labels.ts';
 
 const FRAME = { x: 0, y: 0, width: 900, height: 600 };
 
@@ -95,5 +95,44 @@ describe('the names in the atlas', () => {
     const labels = placeLabels(crowd, [], [], FRAME);
     const clashes = labels.flatMap((a, i) => labels.slice(i + 1).filter((b) => overlaps(a, b)));
     expect(clashes).toHaveLength(0);
+  });
+});
+
+describe('the names of the planets', () => {
+  const sky = { x: 0, y: 70, width: 1000, height: 500 };
+  const at = (login: string, x: number, y: number, side: 'above' | 'below' | null = null) => ({
+    login,
+    x,
+    y,
+    size: 10,
+    width: 80,
+    side,
+  });
+  const sides = (names: ReturnType<typeof placeNames>) =>
+    Object.fromEntries([...names].map(([login, { side }]) => [login, side]));
+
+  it('names every planet in the open sky, on both sides of the star', () => {
+    const names = placeNames(
+      [at('ada', 300, 300), at('bob', 900, 300), at('eve', -5, 300)],
+      sky,
+      [],
+    );
+    expect(sides(names)).toEqual({ ada: 'above', bob: 'above' });
+  });
+
+  it('goes below a planet when a text is above it, and hides when both are taken', () => {
+    const above = { x: 200, y: 260, width: 200, height: 25 };
+    const below = { x: 200, y: 312, width: 200, height: 25 };
+    expect(sides(placeNames([at('ada', 300, 300)], sky, [above]))).toEqual({ ada: 'below' });
+    expect(placeNames([at('ada', 300, 300)], sky, [above, below]).size).toBe(0);
+  });
+
+  it('stays on the screen beside the edge', () => {
+    expect(placeNames([at('ada', 990, 300)], sky, []).get('ada')?.x).toBe(920);
+  });
+
+  it('keeps the name that is already there when two planets cross', () => {
+    const names = placeNames([at('ada', 700, 300), at('bob', 740, 305, 'above')], sky, []);
+    expect(sides(names)).toEqual({ bob: 'above', ada: 'below' });
   });
 });

@@ -6,6 +6,7 @@
  * pretends to know when each of them was given.
  */
 
+import { BIRTH, type Life } from './life.ts';
 import { clamp } from './physics.ts';
 import type { Remnant } from './types.ts';
 
@@ -66,3 +67,7 @@ export function gazersAt(stars: number, age: number): number {
   if (stars <= 0) return 0;
   return Math.round((1 + stars) ** clamp(age / gatherSeconds(stars)) - 1);
 }
+
+/** How many have reached their orbit at this moment of a life. They set off at its birth. */
+export const gatheredAt = ({ history }: Life, time: number) =>
+  gazersAt(history.stars, time - BIRTH);

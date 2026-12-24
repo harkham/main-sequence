@@ -173,3 +173,57 @@ function sampleTrack(track: Point[]): Point[] {
     });
   });
 }
+
+/** Height of the name of a planet, with the gap between them. */
+const NAME = 23;
+
+export interface Named extends Point {
+  login: string;
+  size: number;
+  /** Room that the name needs. */
+  width: number;
+  /** Where the name is now, if it can be read. */
+  side: Side | null;
+}
+export type Side = 'above' | 'below';
+export const nameTop = ({ y, size }: { y: number; size: number }, side: Side) =>
+  side === 'above' ? y - size - NAME : y + size + 4;
+
+export interface Nameplate extends Box {
+  side: Side;
+}
+
+/**
+ * Where the names of the planets go: above, or below when something is in the way.
+ * They stay inside `sky`, and never cover each other nor the `texts` of the page.
+ * A name that can be read already chooses first and keeps its side, so that nothing
+ * flickers when two planets cross.
+ */
+export function placeNames(planets: Named[], sky: Box, texts: Box[]): Map<string, Nameplate> {
+  const taken = [...texts];
+  const placed = new Map<string, Nameplate>();
+  for (const { login, x, y, size, width, side } of planets.toSorted(
+    (a, b) => Number(b.side !== null) - Number(a.side !== null),
+  )) {
+    // Off the screen, or under the timeline.
+    if (x < sky.x || x > sky.x + sky.width || y < sky.y || y > sky.y + sky.height) continue;
+    const left = Math.max(sky.x, Math.min(sky.x + sky.width - width, x - width / 2));
+    const sides: Side[] = side === 'below' ? ['below', 'above'] : ['above', 'below'];
+    for (const side of sides) {
+      const top = nameTop({ y, size }, side);
+      const plate = { x: left, y: top, width, height: NAME - 4, side };
+      if (top < sky.y || top + plate.height > sky.y + sky.height) continue;
+      if (taken.some((box) => touches(plate, box))) continue;
+      taken.push(plate);
+      placed.set(login, plate);
+      break;
+    }
+  }
+  return placed;
+}
+
+const touches = (a: Box, b: Box) =>
+  a.x < b.x + b.width + 6 &&
+  b.x < a.x + a.width + 6 &&
+  a.y < b.y + b.height &&
+  b.y < a.y + a.height;

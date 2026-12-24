@@ -2,10 +2,12 @@ import { type CSSProperties, useState } from 'react';
 import { renderCard } from '../core/card.ts';
 import { captionAt, forecast, readings } from '../core/narrative.ts';
 import { paceAt } from '../core/pace.ts';
+import { gatheredAt } from '../core/stargazers.ts';
 import { summary } from '../core/studio.ts';
 import { slugOf } from '../github/atlas.ts';
 import { demoStar } from '../github/demo.ts';
 import { ProgressLine } from './CommitCount.tsx';
+import { Planets } from './Planets.tsx';
 import { usePull } from './pull.ts';
 import { useStore } from './store.ts';
 
@@ -27,6 +29,7 @@ export function Panel() {
   const [owner = '', repo = ''] = history.repo.split('/');
   const caption = captionAt(life, star);
   const end = star.time >= life.duration ? summary(life) : null;
+  const facts = readings(life, star, lostPlanets);
   const fast = playing && paceAt(life, star.time) > 2.5;
   return (
     <article className="panel">
@@ -62,7 +65,13 @@ export function Panel() {
             ))
           : repo}
       </h1>
-      <ProgressLine life={life} star={star} stars={history.stars} fast={fast} />
+      <ProgressLine
+        life={life}
+        star={star}
+        stars={history.stars}
+        shown={gatheredAt(life, star.time)}
+        fast={fast}
+      />
       <div className="caption">
         <h2 aria-live="polite">{caption.title}</h2>
         <p>
@@ -79,7 +88,7 @@ export function Panel() {
         </p>
       </div>
       <dl className="readings">
-        {readings(life, star, lostPlanets).map(({ label, value, meaning }) => (
+        {facts.map(({ label, value, meaning }) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>
@@ -87,6 +96,7 @@ export function Panel() {
           </div>
         ))}
       </dl>
+      <Planets life={life} star={star} lost={lostPlanets} meaning={facts.at(-1)?.meaning} />
       {!life.dead && (
         <div className="fate">
           {life.hypothetical ? (

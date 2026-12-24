@@ -92,7 +92,7 @@ const blend = (a: Shape, b: Shape, t: number): Shape => [
 
 /** The text goes first, then the navigation, and what controls the playback goes last. */
 const COURSES = [
-  '.owner > *, .name > span, .caption > *, .readings > div, .date, .fate > *',
+  '.owner > *, .name > span, .caption > *, .readings > div, .planets, .date, .fate > *',
   '.masthead > :not(nav), .masthead nav > button',
   '.hole-size, .timeline > *',
   // Keep both numbers readable until the last commit has arrived.
