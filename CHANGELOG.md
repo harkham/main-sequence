@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.12.0](https://github.com/harkham/main-sequence/compare/v0.11.0...v0.12.0) (2026-12-24)
+
+
+### Features
+
+* gather GitHub stars in rings, one more for every tenfold ([2e4508a](https://github.com/harkham/main-sequence/commit/2e4508a8d7cc1ec721ab9b9f58ccbada5d9d1a3f))
+* show GitHub stars on the card of a repository ([2e4508a](https://github.com/harkham/main-sequence/commit/2e4508a8d7cc1ec721ab9b9f58ccbada5d9d1a3f))
+
+
+### Bug fixes
+
+* keep the name of a repository at the same width while its star swells ([2e4508a](https://github.com/harkham/main-sequence/commit/2e4508a8d7cc1ec721ab9b9f58ccbada5d9d1a3f))
+
 ## [0.11.0](https://github.com/harkham/main-sequence/compare/v0.8.0...v0.11.0) (2026-12-24)
 
 
