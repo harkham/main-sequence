@@ -1,11 +1,10 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { renderCard } from '../core/card.ts';
 import { captionAt, forecast, readings } from '../core/narrative.ts';
 import { paceAt } from '../core/pace.ts';
 import { summary } from '../core/studio.ts';
 import { slugOf } from '../github/atlas.ts';
 import { demoStar } from '../github/demo.ts';
-import { displayRadius } from '../render/direction.ts';
 import { ProgressLine } from './CommitCount.tsx';
 import { usePull } from './pull.ts';
 import { useStore } from './store.ts';
@@ -19,16 +18,6 @@ export function Panel() {
   const observe = useStore((s) => s.observe);
   const stopCommits = useStore((s) => s.stopCommits);
   const resumeCommits = useStore((s) => s.resumeCommits);
-  const name = useRef<HTMLHeadingElement>(null);
-
-  // The name swells and shrinks with the star.
-  useEffect(() => {
-    const element = name.current;
-    if (!element || !star) return;
-    const size = Math.min(1, Math.max(0, (displayRadius(star) - 0.1) / 2.3));
-    element.style.setProperty('--width', `${75 + 50 * size}`);
-  }, [star]);
-
   const studio = useStore((s) => s.studio);
   const open = useStore((s) => s.openStudio);
   usePull(studio ? null : life);
@@ -62,7 +51,6 @@ export function Panel() {
       {history === demoStar && <p className="eyebrow">Demo · v0.1.0</p>}
       <h1
         className="name"
-        ref={name}
         aria-label={repo}
         style={{ '--length': Math.max(5, repo.length) } as CSSProperties}
       >

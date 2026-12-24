@@ -376,10 +376,8 @@ main {
 }
 
 .name {
-  --width: 100;
   font-size: clamp(2.6rem, calc(62vw / var(--length)), 8.4rem);
   font-weight: 800;
-  font-variation-settings: "wdth" var(--width);
   line-height: 0.95;
   letter-spacing: -0.035em;
   max-width: 100%;

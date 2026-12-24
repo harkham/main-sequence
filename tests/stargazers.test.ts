@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { buildLife } from '../src/core/life.ts';
 import { profileStory } from '../src/core/profile.ts';
 import { replayAt } from '../src/core/replay.ts';
-import { gatherSeconds, gazersAt, NOTICE, radiance, settledAfter } from '../src/core/stargazers.ts';
+import {
+  FREE,
+  gatherSeconds,
+  gazersAt,
+  MOST,
+  NOTICE,
+  ringsOf,
+  settledAfter,
+} from '../src/core/stargazers.ts';
 import { history } from './histories.ts';
 
 describe('GitHub stars', () => {
@@ -24,13 +32,31 @@ describe('GitHub stars', () => {
     expect(gatherSeconds(1e6)).toBeLessThan(3.5);
   });
 
-  it('glows only once there is a crowd, and tells sixty from ten thousand', () => {
-    expect(radiance(0)).toBe(0);
-    expect(radiance(60)).toBe(0);
-    const steps = [1000, 10_000, 100_000].map(radiance);
-    expect(steps[0]).toBeGreaterThan(0.2);
-    expect((steps[1] ?? 0) - (steps[0] ?? 0)).toBeGreaterThan(0.25);
-    expect((steps[2] ?? 0) - (steps[1] ?? 0)).toBeGreaterThan(0.25);
+  it('gathers in one more ring at every tenfold past a hundred', () => {
+    const count = (stars: number) => ringsOf(stars).length;
+    expect([0, 60, 100].map(count)).toEqual([0, 0, 0]);
+    expect([101, 1000, 1001, 10_000, 90_352, 251_618].map(count)).toEqual([1, 1, 2, 2, 3, 4]);
+    // Two of the biggest repositories, after a collision.
+    expect(count(1.2e6)).toBe(4);
+  });
+
+  it('draws each one up to ten thousand, and leaves none out beyond', () => {
+    for (const stars of [1, 60, 101, 1301, 10_000, 14_000, 251_618, 1.2e6]) {
+      const rings = ringsOf(stars);
+      let counted = Math.min(stars, FREE);
+      let drawn = counted;
+      for (const { from, to, points, fill } of rings) {
+        expect(from).toBe(counted);
+        expect(points).toBeLessThanOrEqual(to - from);
+        expect(fill).toBeGreaterThan(0);
+        expect(fill).toBeLessThanOrEqual(1);
+        counted = to;
+        drawn += points;
+      }
+      expect(counted).toBe(stars);
+      expect(drawn).toBeLessThanOrEqual(MOST);
+      if (stars <= 10_000) expect(drawn).toBe(stars);
+    }
   });
 
   it('come before the first commit in the film, without taking time from the commits', () => {

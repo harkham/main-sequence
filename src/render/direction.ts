@@ -44,11 +44,17 @@ export function displayRadius(state: StarState): number {
   return lerp(size, 0.16, state.implosion) * (0.35 + 0.65 * state.ignition);
 }
 
-/** GitHub stars circle at a distance from this radius. A blast throws them back for a while. */
-export function swarmRadius(state: StarState, surface: number): number {
-  const body = state.remnant === 'black-hole' ? holeRadius(state) * 2.9 : surface;
-  const pushed = state.ejecta > 0 ? 1.5 * state.ejecta * Math.exp(1 - state.ejecta) : 0;
-  return Math.max(0.35, body) + pushed;
+/**
+ * GitHub stars circle at a distance from `radius`. A blast throws them back for a
+ * while, and the one that leaves a black hole blows them away for good.
+ */
+export function swarmAround({ remnant, ejecta }: StarState, surface: number) {
+  const blown = Math.max(0, ejecta);
+  const hole = remnant === 'black-hole';
+  return {
+    radius: Math.max(0.35, surface) + (hole ? 4 * blown : 1.5 * blown * Math.exp(1 - blown)),
+    left: hole ? 1 - smoothstep(0.1, 1.5, blown) : 1,
+  };
 }
 
 /** Aim clear of the text on the left of wide screens and below a tall sky. */

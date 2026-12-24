@@ -20,7 +20,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { BIRTH, type Life, type StarState } from '../core/life.ts';
 import { clamp, lerp, smoothstep } from '../core/physics.ts';
 import { hash } from '../core/random.ts';
-import { gazersAt } from '../core/stargazers.ts';
 import { BlackHole, VEIL } from './black-hole.ts';
 import { Blast } from './blast.ts';
 import {
@@ -33,7 +32,7 @@ import {
   holeRadius,
   type Rgb,
   starCentre,
-  swarmRadius,
+  swarmAround,
 } from './direction.ts';
 import { Gas } from './gas.ts';
 import { languageColor } from './languages.ts';
@@ -89,7 +88,7 @@ export class Engine {
   readonly #pulsar = new Pulsar();
   readonly #blast = new Blast();
   readonly #stars = new BrightStars();
-  readonly #swarm = new Swarm();
+  readonly #swarm: Swarm;
   readonly #disposables: { dispose(): void }[];
   readonly #reducedMotion: boolean;
   readonly #projected = new Vector3();
@@ -145,13 +144,14 @@ export class Engine {
     this.#scene.backgroundIntensity = SKY_GAIN;
 
     this.#star = new StarBody(noise);
+    this.#swarm = new Swarm(noise);
     this.#planets = new PlanetSystem(noise);
     this.#hole = new BlackHole(noise, sky, small ? 60 : 80, SKY_GAIN);
     this.#gas = new Gas(noise, small ? 48 : 72);
     this.#scene.add(
       this.#stars.points,
       this.#streams.group,
-      this.#swarm.points,
+      this.#swarm.group,
       this.#star.group,
       this.#planets.group,
       this.#hole.mesh,
@@ -288,7 +288,7 @@ export class Engine {
         this.#pulsar.group,
         this.#blast.group,
         this.#streams.group,
-        this.#swarm.points,
+        this.#swarm.group,
         this.#gas.layer,
       ])
         obj.visible = false;
@@ -328,7 +328,6 @@ export class Engine {
     const gathering = state.time - BIRTH;
     const wanted = this.discreet ? 0.4 : 1;
     this.#presence = this.#presence ? lerp(wanted, this.#presence, Math.exp(-delta * 2.2)) : wanted;
-    this.#star.stars = layers.gazers ? gazersAt(stars, gathering) ** this.#presence : 0;
     this.#star.update(state, radius, flareAt(life, state), clock, camera);
     this.#planets.update(state, clock, this.hovered, camera.position, this.feast);
     if (this.#streams.group.visible) {
@@ -345,12 +344,13 @@ export class Engine {
     const feed = state.accretion * (1 + 0.18 * (this.feast?.glow ?? 0));
     this.#hole.update(hole, hole ? smoothstep(1.2, 5, state.ejecta) : 0, feed, clock);
     this.#shadow = hole * 2.6;
+    const around = swarmAround(state, radius);
     this.#swarm.update({
       stars: layers.gazers ? stars : 0,
       age: gathering,
-      radius: swarmRadius(state, radius),
-      shadow: this.#shadow,
-      gain: (1 - 0.9 * flash) * this.#presence,
+      radius: around.radius,
+      room: Math.min(0.32, (0.55 * this.#width) / this.#height) * cameraDistance(state),
+      gain: around.left * (1 - 0.9 * flash) * this.#presence,
       clock,
     });
     this.#pulsar.update(

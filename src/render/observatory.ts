@@ -16,6 +16,7 @@ import {
 import type { Life, StarState } from '../core/life.ts';
 import { clamp, lerp, smoothstep } from '../core/physics.ts';
 import { hash, random } from '../core/random.ts';
+import { gatherSeconds } from '../core/stargazers.ts';
 import {
   collisionResult,
   elapsed,
@@ -27,13 +28,13 @@ import {
 } from '../core/studio.ts';
 import type { Contributor } from '../core/types.ts';
 import { burst, Fireball, MEMORY, ShockLens, Spray, Streaks, Wave } from './collision.ts';
-import { displayRadius, holeRadius, type Rgb } from './direction.ts';
+import { displayRadius, holeRadius, type Rgb, swarmAround } from './direction.ts';
 import { Lens } from './lens.ts';
 import { NOISE_GLSL } from './noise.ts';
 import { Pulsar } from './pulsar.ts';
 import { SKY_GAIN } from './sky.ts';
 import { StarBody, starColors } from './star.ts';
-import { Swarm } from './swarm.ts';
+import { type Lean, Swarm } from './swarm.ts';
 import type { SpecialView } from './view.ts';
 
 /** Black holes are drawn smaller here, to leave some room for their discs. */
@@ -141,6 +142,11 @@ class World {
 
 /** Height of the camera above the orbit, in radians. */
 const ABOVE = 0.583;
+/** The rings of the two repositories mirror each other. */
+const LEANS: readonly [Lean, Lean] = [
+  { open: 0.3, side: 0.34, turn: 0 },
+  { open: 0.3, side: -0.34, turn: 0 },
+];
 /** Seconds of lost gas to remember. */
 const TRAIL = 5.5;
 
@@ -151,7 +157,7 @@ export class Observatory {
   readonly #a: StarBody;
   readonly #b: StarBody;
   /** The GitHub stars of each repository. The first one also draws those of the result. */
-  readonly #swarms = [new Swarm(), new Swarm()] as const;
+  readonly #swarms: readonly [Swarm, Swarm];
   readonly #world: World;
   readonly #lens: Lens;
   readonly #fireball: Fireball;
@@ -171,6 +177,7 @@ export class Observatory {
   constructor(noise: Data3DTexture, sky: CubeTexture, small: boolean) {
     this.#a = new StarBody(noise);
     this.#b = new StarBody(noise);
+    this.#swarms = [new Swarm(noise), new Swarm(noise)];
     this.#world = new World(noise);
     this.#lens = new Lens(noise, sky, small ? 90 : 120, SKY_GAIN);
     this.#fireball = new Fireball(noise, small ? 44 : 64);
@@ -181,7 +188,7 @@ export class Observatory {
       this.#lens.mesh,
       this.#a.group,
       this.#b.group,
-      ...this.#swarms.map(({ points }) => points),
+      ...this.#swarms.map(({ group }) => group),
       this.#world.group,
       this.#fireball.layer,
       this.#streaks.mesh,
@@ -224,7 +231,7 @@ export class Observatory {
       this.#lens.mesh,
       this.#a.group,
       this.#b.group,
-      ...this.#swarms.map(({ points }) => points),
+      ...this.#swarms.map(({ group }) => group),
       this.#fireball.layer,
       this.#streaks.mesh,
       this.#wave.mesh,
@@ -325,7 +332,7 @@ export class Observatory {
     else if (tidal)
       this.#tear(leads ? a : b, leads ? b : a, body, time, clock, now, leads, other, life);
     else if (age < 0) this.#touch(a, b, time, clock, separation, peak, life, view);
-    else this.#explode(end, body, age, clock, h, seed, life.history.stars + view.stars, yaw(time));
+    else this.#explode(end, body, age, clock, h, seed, yaw(time));
 
     this.#crowd([a, b], body, [life.history.stars, view.stars], collision, clock);
     if (collision === null) {
@@ -360,7 +367,10 @@ export class Observatory {
     if (this.#cold) this.#warm(seed);
   }
 
-  /** GitHub stars scatter before the encounter, and gather again around what is left. */
+  /**
+   * GitHub stars leave one ring after the other before the encounter, and gather
+   * again around what is left. A black hole keeps none.
+   */
   #crowd(
     pair: readonly [StarState, StarState],
     body: StarState,
@@ -369,32 +379,30 @@ export class Observatory {
     clock: number,
   ) {
     const time = collision ?? 0;
-    const shadowOf = (state: StarState) =>
-      state.remnant === 'black-hole' ? horizon(state) * 2.6 : 0;
-    const left = 1 - smoothstep(0.2, 2.6, time);
     for (const i of [0, 1] as const) {
       const swarm = this.#swarms[i];
-      swarm.points.position.copy(i ? this.#second : this.#first);
+      const { radius, left } = swarmAround(pair[i], extent(pair[i]));
+      swarm.group.position.copy(i ? this.#second : this.#first);
       swarm.update({
         stars: stars[i],
-        age: 60,
-        radius: extent(pair[i]) + 1.6 * (1 - left),
-        shadow: shadowOf(pair[i]),
-        gain: 0.8 * left,
-        spread: 0.5,
+        // The same arrival as everywhere else, backwards.
+        age: lerp(gatherSeconds(stars[i]) + 1, -1, clamp((time - 0.2) / 3)),
+        radius,
+        room: 0,
+        lean: LEANS[i],
+        gain: left,
         clock,
       });
     }
-    const back = smoothstep(IMPACT + 4.5, IMPACT + 8.5, time);
-    if (back === 0) return;
+    const age = time - IMPACT - 4.5;
+    if (age < -1 || body.remnant === 'black-hole') return;
     const [swarm] = this.#swarms;
-    swarm.points.position.set(0, 0, 0);
+    swarm.group.position.set(0, 0, 0);
     swarm.update({
       stars: stars[0] + stars[1],
-      age: 60,
-      radius: extent(body) + 3 * (1 - back) ** 2,
-      shadow: shadowOf(body),
-      gain: back,
+      age,
+      radius: extent(body),
+      room: 5,
       clock,
     });
   }
@@ -413,8 +421,6 @@ export class Observatory {
     const sizes = [extent(a), extent(b)] as const;
     const { weights } = envelope(...sizes, separation);
     const shared = between(starColors(a)[2], starColors(b)[2]);
-    // The golden corona of a popular project would hide the gas between the two.
-    const calm = 1 - 0.8 * smoothstep(0.5, 4.5, time);
     const heat = 0.3 * smoothstep(2, 7, time) + peak * 1.6;
     const from = [this.#first, this.#second] as const;
     for (const i of [0, 1] as const) {
@@ -425,7 +431,6 @@ export class Observatory {
       star.group.position.copy(from[i]);
       star.group.updateMatrixWorld();
       star.seed = (hash(i ? view.other : life.history.repo) % 1000) / 10;
-      star.stars = (1 + (i ? view.stars : life.history.stars)) ** calm - 1;
       const towards = this.#offset.copy(from[1 - i] as Vector3).sub(from[i]);
       star.bond(weights[i], towards, weights[1 - i], shared);
       star.update(state, size, heat, clock, this.camera);
@@ -439,7 +444,6 @@ export class Observatory {
     clock: number,
     h: number,
     seed: number,
-    stars: number,
     yaw: number,
   ) {
     const hole = body.remnant === 'black-hole';
@@ -457,7 +461,6 @@ export class Observatory {
       star.group.visible = true;
       star.group.position.set(0, 0, 0);
       star.bond(0);
-      star.stars = stars;
       // Falling into each other heated the gas. It swells, then settles.
       const swell = body.remnant ? 0 : 0.4 * Math.exp(-age * 0.9);
       star.update(body, size * (1 + swell), 1.4 * Math.exp(-age * 0.8), clock, this.camera);

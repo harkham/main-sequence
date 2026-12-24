@@ -2,7 +2,9 @@ import { formatMass, formatTemperature, plural } from './format.ts';
 import { type Life, stateAt } from './life.ts';
 import { stageName } from './narrative.ts';
 import { blackbody, clamp, toCss } from './physics.ts';
+import { hash, random } from './random.ts';
 import { spectrum, starlight } from './spectrum.ts';
+import { FREE, RINGS, ringsOf } from './stargazers.ts';
 import type { Contributor, Remnant } from './types.ts';
 
 const escapeXml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -44,6 +46,35 @@ function orbits(contributors: Contributor[], radius: number, light: string) {
   const wrap = (content: string) =>
     `<g transform="rotate(-10 520 86)" fill="none" stroke="#fff" stroke-opacity=".28">${content}</g>`;
   return { back: wrap(halves.back), front: wrap(halves.front) };
+}
+
+/** GitHub stars: free points of light up to a hundred, then rings, as in the simulation. */
+function gazers({ repo, stars }: Life['history'], radius: number) {
+  const next = random(hash(repo));
+  const free = Array.from({ length: Math.min(stars, FREE) }, () => {
+    const angle = 2 * Math.PI * next();
+    const away = radius + 7 + 38 * next() ** 1.4;
+    return `M${(520 + away * Math.cos(angle)).toFixed(1)} ${(86 + away * Math.sin(angle)).toFixed(1)}h0`;
+  }).join('');
+  const inner = radius * 1.15 + 7;
+  const step = Math.min(13, (116 - inner) / RINGS);
+  const halves = { back: '', front: '' };
+  for (const [i, { fill }] of ringsOf(stars).entries()) {
+    const strands = Math.max(1, Math.round(4 * fill));
+    for (let strand = 0; strand < strands; strand++) {
+      const rx = inner + step * (i + 0.17 * strand);
+      const ry = rx * 0.34;
+      const arc = (sweep: number) =>
+        `<path d="M${(520 - rx).toFixed(1)} 86a${rx.toFixed(1)} ${ry.toFixed(1)} 0 0 ${sweep} ${(2 * rx).toFixed(1)} 0" stroke-dasharray="0 ${(i ? 1.7 : 3.4) + 0.2 * strand}"/>`;
+      halves.back += arc(1);
+      halves.front += arc(0);
+    }
+  }
+  const wrap = (content: string) =>
+    content &&
+    `<g transform="rotate(-20 520 86)" fill="none" stroke="#ffd48a" stroke-width="1.3" stroke-linecap="round">${content}</g>`;
+  const dots = free && `<path d="${free}" stroke-width="${stars > 20 ? 2 : 3.4}"/>`;
+  return { back: wrap(dots + halves.back), front: wrap(halves.front) };
 }
 
 /** A self-contained SVG portrait of a star, made to be shown in a README. */
@@ -99,9 +130,10 @@ ${story.lines
   const around = state.remnant
     ? { back: AROUND[state.remnant], front: '' }
     : orbits(history.contributors, radius, toCss(starlight(state)));
+  const crowd = gazers(history, radius);
   const body = hole
     ? `<ellipse cx="520" cy="86" rx="${disc}" ry="${tilt}" fill="none" stroke="${glow}" stroke-width="7" opacity="${shine}"/><circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="#000" stroke="${glow}" stroke-width="3" stroke-opacity="${Math.max(0.35, shine)}"/><path d="M${520 - disc} 86a${disc} ${tilt} 0 0 0 ${2 * disc} 0" fill="none" stroke="${glow}" stroke-width="7" stroke-opacity="${shine}"/>`
-    : `${around.back}<circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="url(#s)"/>${around.front}`;
+    : `${around.back}${crowd.back}<circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="url(#s)"/>${crowd.front}${around.front}`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" role="img" aria-label="${escapeXml(description)}">
 <defs>
@@ -119,7 +151,7 @@ ${body}
 <text class="q" x="28" y="42" font-size="15">${escapeXml(owner)}</text>
 <text x="26" y="${(46 + nameSize * 0.86).toFixed(1)}" font-size="${nameSize.toFixed(1)}" font-weight="700" letter-spacing="-1">${escapeXml(name)}</text>
 <text x="28" y="128" font-size="17" font-weight="600" style="fill:${glow}">${escapeXml(condition ? `${stage},${condition}` : `${stage}${feeding}`)}</text>
-<text class="q" x="28" y="152" font-size="14">${escapeXml(`${formatMass(state.mass)}, ${state.temperature > 0 ? `${formatTemperature(state.temperature)}, ` : ''}${plural(history.totalCommits, 'commit')}`)}</text>
+<text class="q" x="28" y="152" font-size="14">${escapeXml(`${formatMass(state.mass)}, ${state.temperature > 0 ? `${formatTemperature(state.temperature)}, ` : ''}${plural(history.totalCommits, 'commit')}${history.stars ? `, ${plural(history.stars, 'GitHub star')}` : ''}`)}</text>
 ${lines}
 </g>${ending}
 </svg>

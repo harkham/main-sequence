@@ -119,8 +119,7 @@ function setFont(context: CanvasRenderingContext2D, style: CSSStyleDeclaration) 
     context.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing;
   }
   if ('fontStretch' in context) {
-    const axis = /"wdth" ([\d.]+)/.exec(style.fontVariationSettings)?.[1];
-    const width = Number(axis ?? Number.parseFloat(style.fontStretch)) || 100;
+    const width = Number.parseFloat(style.fontStretch) || 100;
     context.fontStretch = WIDTHS.reduce((best, next) =>
       Math.abs(next[0] - width) < Math.abs(best[0] - width) ? next : best,
     )[1];

@@ -24,7 +24,7 @@ import { clamp, smoothstep } from '../core/physics.ts';
 import { type ProfileStory, RETURN, type Scene as Visit } from '../core/profile.ts';
 import { hash } from '../core/random.ts';
 import { replayAt, replayTiming } from '../core/replay.ts';
-import { gazersAt, NOTICE } from '../core/stargazers.ts';
+import { NOTICE } from '../core/stargazers.ts';
 import { BlackHole } from './black-hole.ts';
 import { Blast } from './blast.ts';
 import {
@@ -34,7 +34,7 @@ import {
   gasAt,
   holeRadius,
   starCentre,
-  swarmRadius,
+  swarmAround,
 } from './direction.ts';
 import { Galaxy } from './galaxy.ts';
 import { Gas } from './gas.ts';
@@ -57,7 +57,7 @@ import { Quality } from './quality.ts';
 import { BrightStars, bakeSky, SKY_GAIN } from './sky.ts';
 import { StarBody } from './star.ts';
 import { Streams } from './streams.ts';
-import { Swarm } from './swarm.ts';
+import { type Lean, Swarm } from './swarm.ts';
 
 const HIGHEST_RATIO = 1.5;
 const BLOOM = 0.85;
@@ -89,7 +89,7 @@ export class Film {
   readonly #pulsar = new Pulsar();
   readonly #blast = new Blast();
   readonly #stars = new BrightStars();
-  readonly #swarm = new Swarm();
+  readonly #swarm: Swarm;
   readonly #galaxy: Galaxy;
   readonly #quality = new Quality();
   readonly #highestRatio: number;
@@ -100,6 +100,8 @@ export class Film {
   readonly #positions: Map<string, Vector3>;
   readonly #portraits: ReturnType<typeof portraitOf>[];
   readonly #poseAt: ReturnType<typeof plotJourney>;
+  /** The rings of each star open towards the camera halfway through its visit. */
+  readonly #leans: Lean[];
   readonly #origin = new Vector3();
   readonly #velocity = new Vector3();
   readonly #projected = new Vector3();
@@ -149,12 +151,17 @@ export class Film {
         position: route[i] ?? new Vector3(),
       })),
     );
+    this.#leans = story.scenes.map(({ time, leave }, i) => {
+      const { x, y, z } = this.#poseAt((time + leave) / 2, 1.6).position.sub(route[i] ?? at(''));
+      return { open: y < 0 ? -0.42 : 0.42, side: i % 2 ? -0.3 : 0.3, turn: Math.atan2(x, z) };
+    });
 
     const noise = createNoiseTexture();
     const sky = bakeSky(this.#renderer, noise, 1024);
     this.#scene.background = sky;
     this.#scene.backgroundIntensity = SKY_GAIN * 0.7;
     this.#star = new StarBody(noise);
+    this.#swarm = new Swarm(noise);
     this.#planets = new PlanetSystem(noise);
     this.#hole = new BlackHole(noise, sky, small ? 60 : 80, SKY_GAIN * 0.7);
     this.#gas = new Gas(noise, small ? 44 : 64);
@@ -183,7 +190,7 @@ export class Film {
       this.#star.group,
       this.#planets.group,
       this.#streams.group,
-      this.#swarm.points,
+      this.#swarm.group,
       this.#hole.mesh,
       this.#pulsar.group,
       this.#gas.layer,
@@ -315,13 +322,10 @@ export class Film {
     if (look && near) {
       this.#star.seed = look.seed;
       const stars = scene?.project.stars ?? 0;
-      this.#star.stars = gazersAt(stars, age - NOTICE);
-      let around = look.radius;
-      let shadow = 0;
+      let around = { radius: look.radius, left: 1 };
       if (scene && life && state) {
         this.#replay(scene, life, state, look, age, burst);
-        around = swarmRadius(state, replayRadius(state));
-        shadow = state.remnant === 'black-hole' ? holeRadius(state) * 2.6 : 0;
+        around = swarmAround(state, replayRadius(state));
       } else {
         this.#radius = look.radius;
         this.#star.update(starOf(look, age), look.radius, burst * 1.3, clock, camera);
@@ -331,13 +335,14 @@ export class Film {
       this.#swarm.update({
         stars,
         age: age - NOTICE,
-        radius: around,
-        shadow,
-        gain: (1 - 0.9 * flash) * (1 - smoothstep(45, 90, distance)),
+        radius: around.radius,
+        room: Math.min(0.4, (0.6 * this.#width) / this.#height) * look.range,
+        lean: this.#leans[pose.active],
+        gain: around.left * (1 - 0.9 * flash) * (1 - smoothstep(45, 90, distance)),
         clock,
       });
     } else {
-      this.#swarm.points.visible = false;
+      this.#swarm.group.visible = false;
       this.#gas.update(null, 0, 0, clock);
     }
 

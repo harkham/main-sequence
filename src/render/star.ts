@@ -13,7 +13,6 @@ import {
 } from 'three';
 import type { StarState } from '../core/life.ts';
 import { blackbody, clamp, lerp, plateau } from '../core/physics.ts';
-import { radiance } from '../core/stargazers.ts';
 import type { Rgb } from './direction.ts';
 import { NOISE_GLSL } from './noise.ts';
 
@@ -142,7 +141,7 @@ void main() {
 
 const coronaFragment = /* glsl */ `
 ${NOISE_GLSL}
-uniform float uTime, uActivity, uGain, uFlare, uSeed, uSwollen, uCrowd;
+uniform float uTime, uActivity, uGain, uFlare, uSeed, uSwollen;
 uniform vec3 uWarm, uHot;
 varying vec2 vPosition;
 void main() {
@@ -171,9 +170,6 @@ void main() {
   prominence += jets * (0.18 + 0.96 * gate + 0.35 * uActivity);
 
   vec3 color = mix(uWarm, uHot, 0.35) * (haze + rays) + uWarm * prominence * 2.2;
-  // A crowd of GitHub stars glows as a whole. They never change the mass.
-  float crowd = exp(-height * mix(3.4, 1.5, uCrowd)) * smoothstep(0.0, 0.22, height);
-  color += vec3(1.0, 0.62, 0.22) * uCrowd * crowd * (0.55 + 0.5 * narrow);
   float edge = 1.0 - smoothstep(2.6, ${CORONA_EXTENT}.0, r);
   float disc = smoothstep(0.9, 1.01, r);
   gl_FragColor = vec4(color * edge * disc * uGain, 1.0);
@@ -236,7 +232,6 @@ export class StarBody {
         uActivity: { value: 0 },
         uGain: { value: 1 },
         uFlare: { value: 0 },
-        uCrowd: { value: 0 },
         uSwollen: { value: 0 },
         uSeed: { value: 0 },
         uWarm: color(),
@@ -247,11 +242,6 @@ export class StarBody {
     this.#halo = new Mesh(new PlaneGeometry(CORONA_EXTENT * 2, CORONA_EXTENT * 2), this.#corona);
     this.#halo.renderOrder = 2;
     this.group.add(this.#sphere, this.#halo);
-  }
-
-  /** How many GitHub stars glow around it. */
-  set stars(count: number) {
-    this.#uniform(this.#corona, 'uCrowd').value = radiance(count);
   }
 
   set wireframe(value: boolean) {

@@ -4,7 +4,7 @@ import { renderCard } from '../src/core/card.ts';
 import { BIRTH, buildLife, stateAt, timeOfWeek } from '../src/core/life.ts';
 import { spectrum, yearTicks } from '../src/core/spectrum.ts';
 import { type AtlasEntry, atlasEntry, findEntry, slugOf } from '../src/github/atlas.ts';
-import { cameraDistance, gasAt } from '../src/render/direction.ts';
+import { cameraDistance, gasAt, swarmAround } from '../src/render/direction.ts';
 import { noiseData } from '../src/render/noise.ts';
 import { history, recorded, weeks } from './histories.ts';
 
@@ -59,6 +59,21 @@ describe('card', () => {
     expect(renderCard(buildLife({ ...living, archived: true }))).toContain('>Dormant black hole<');
   });
 
+  it('draws the GitHub stars, one dot each and then in rings, but none around a black hole', () => {
+    const card = (stars: number, pace = 10) =>
+      renderCard(buildLife(history(weeks(100, pace), { stars })));
+    const dots = (svg: string) => svg.match(/h0/g)?.length ?? 0;
+    expect(dots(card(0))).toBe(0);
+    expect(card(0)).not.toContain('GitHub star');
+    expect(dots(card(1))).toBe(1);
+    expect(card(1)).toContain('1 GitHub star<');
+    expect(dots(card(60))).toBe(60);
+    expect(card(60)).not.toContain('stroke-dasharray');
+    expect(dots(card(90_352))).toBe(100);
+    expect(card(90_352)).toContain('stroke-dasharray');
+    expect(card(90_352, 500)).not.toContain('stroke-dasharray');
+  });
+
   it('cannot be used to inject markup', () => {
     const svg = renderCard(buildLife(history([1], { repo: 'a/<script>"\'&' })));
     expect(svg).not.toContain('<script');
@@ -76,6 +91,17 @@ describe('art direction', () => {
           expect(Number.isFinite(value)).toBe(true);
         }
       }
+    }
+  });
+
+  it('lets a blast shake the GitHub stars, and only a black hole lose them', () => {
+    for (const h of recorded) {
+      const life = buildLife(h, { stopNow: true });
+      const before = swarmAround(stateAt(life, BIRTH + 1), 1);
+      expect(before).toEqual({ radius: 1, left: 1 });
+      const { left, radius } = swarmAround(stateAt(life, life.duration), 0);
+      expect(left).toBe(life.fate === 'black-hole' ? 0 : 1);
+      if (left) expect(radius).toBeLessThan(0.5);
     }
   });
 

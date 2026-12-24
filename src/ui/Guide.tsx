@@ -1,7 +1,5 @@
 import { useRef } from 'react';
-import { formatCount } from '../core/format.ts';
 import { BLACK_HOLE_MASS, commitsFromMass, SUPERNOVA_MASS } from '../core/physics.ts';
-import { MOST } from '../core/stargazers.ts';
 import { AUTHOR, SOURCE } from '../version.ts';
 
 const commits = (mass: number) => Math.round(commitsFromMass(mass)).toLocaleString('en-US');
@@ -17,7 +15,7 @@ const READING = [
   ['The main language', 'The colour of the cloud it is born in.'],
   [
     'Each GitHub star',
-    'A golden point of light in orbit: six stars, six lights. Past a hundred, they start to glow as one. They never change the mass.',
+    'A golden point of light in orbit: six stars, six lights. Past a hundred, they gather in rings, and every tenfold adds one. They never change the mass, and a black hole keeps none of them.',
   ],
 ] as const;
 
@@ -63,10 +61,10 @@ export function Guide() {
         <h3>Explore the system</h3>
         <p>
           The gold number is how many GitHub stars the repository had when its data was fetched.
-          Past {formatCount(MOST)}, each light stands for several. Bright trails represent incoming
-          commits. Their timing is reconstructed from weekly totals, with busy weeks grouped into
-          streams. A major release sends out a wave. Select a planet to visit its contributor, or
-          choose one in Studio.
+          Past 10,000, a light may stand for several. Bright trails represent incoming commits.
+          Their timing is reconstructed from weekly totals, with busy weeks grouped into streams. A
+          major release sends out a wave. Select a planet to visit its contributor, or choose one in
+          Studio.
         </p>
         <p>
           Compare runs two histories side by side, aligned at birth and at the final frame.
