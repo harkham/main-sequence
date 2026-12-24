@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/harkham/main-sequence/compare/v0.12.1...v0.13.0) (2026-12-24)
+
+
+### Features
+
+* add a soundtrack, computed by the browser and played by the commits ([6a13e1a](https://github.com/harkham/main-sequence/commit/6a13e1a6d1d6865dfe5438678dc2527563636927))
+
 ## [0.12.1](https://github.com/harkham/main-sequence/compare/v0.12.0...v0.12.1) (2026-12-24)
 
 
