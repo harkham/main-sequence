@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.0](https://github.com/harkham/main-sequence/compare/v0.15.0...v0.16.0) (2026-12-24)
+
+
+### Features
+
+* let two stars wind up into each other before they merge ([9daefa8](https://github.com/harkham/main-sequence/commit/9daefa80b1487f01343801299be53e6362d9658c))
+* put the tools and the state of the star in the scene ([48b7638](https://github.com/harkham/main-sequence/commit/48b7638aad28d20c51e6a7b643eefb49d401513c))
+
 ## [0.15.0](https://github.com/harkham/main-sequence/compare/v0.14.0...v0.15.0) (2026-12-24)
 
 
