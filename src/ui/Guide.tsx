@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { BLACK_HOLE_MASS, commitsFromMass, SUPERNOVA_MASS } from '../core/physics.ts';
-import { SOURCE } from '../version.ts';
+import { AUTHOR, SOURCE } from '../version.ts';
 
 const commits = (mass: number) => Math.round(commitsFromMass(mass)).toLocaleString('en-US');
 
@@ -106,11 +106,18 @@ export function Guide() {
           requests an hour for each connection, so you may have to wait after exploring a lot. The
           famous stars on the home page are recorded and always work.
         </p>
-        {SOURCE && (
-          <p>
-            <a href={SOURCE}>Read the source code</a>
-          </p>
-        )}
+
+        <h3>Who made this</h3>
+        <p>
+          <a href={AUTHOR.url}>{AUTHOR.name}</a>.
+          {SOURCE && (
+            <>
+              {' '}
+              The code is open: <a href={SOURCE}>read the source code</a>, and give it a star on
+              GitHub if you like it.
+            </>
+          )}
+        </p>
       </dialog>
     </>
   );

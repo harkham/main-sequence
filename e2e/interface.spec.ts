@@ -232,6 +232,23 @@ test('says which version and which commit it was built from', async ({ page }) =
   );
 });
 
+test('names who made it, and leads to the repository that can be given a star', async ({
+  page,
+}) => {
+  await page.goto('./');
+  const author = page.getByRole('contentinfo').getByRole('link', { name: /^Made by/ });
+  await expect(author).toHaveText(`Made by ${manifest.author.name}`);
+  await expect(author).toHaveAttribute('href', manifest.author.url);
+  // On a phone the mark stands alone, and keeps its name for those who cannot see it.
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('./?repo=atom/atom');
+    const star = page.getByRole('link', { name: 'Star on GitHub' });
+    await expect(star).toBeVisible();
+    await expect(star).toHaveAttribute('href', /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/);
+  }
+});
+
 test('saves a card for a README', async ({ page }) => {
   await page.goto('./?repo=atom/atom');
   const download = page.waitForEvent('download');

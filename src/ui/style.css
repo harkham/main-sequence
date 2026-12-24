@@ -149,14 +149,35 @@ main > * > *,
 }
 
 .masthead nav button,
-.wordmark {
+.wordmark,
+.star-link {
   min-height: 44px;
   padding: 0 14px;
   border-radius: 8px;
 }
 
-.masthead nav button:hover {
+.masthead nav button:hover,
+.star-link:hover {
   background: var(--veil);
+}
+
+/* It follows the navigation as one more of its buttons would. */
+.star-link {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -14px 0 -10px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.star-link svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 /* On one line where there is room for it, on two where there is not. */
@@ -322,7 +343,8 @@ main {
   position: relative;
   z-index: 1;
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 4px 24px;
   padding: 0 var(--gutter) 22px;
   font-size: 0.9375rem;
   color: var(--ink-soft);
@@ -970,8 +992,22 @@ main {
     font-size: 0.9375rem;
   }
 
-  .masthead nav button {
+  .masthead nav button,
+  .star-link {
     padding: 0 9px;
+  }
+
+  .star-link {
+    margin: 0 -9px 0 -1px;
+  }
+
+  /* The mark alone says where it leads. Screen readers still get the words. */
+  .star-link span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .wordmark {
@@ -987,9 +1023,16 @@ main {
     column-gap: 0;
   }
 
+  /* The second line: the search, and the mark at its end when there is one. */
   .masthead .search {
     order: 3;
-    width: 100%;
+    flex: 1 0 calc(100% - 36px);
+  }
+
+  .star-link {
+    order: 4;
+    align-self: center;
+    margin-left: 9px;
   }
 
   .field input {
@@ -1149,5 +1192,12 @@ main {
 @media (prefers-reduced-motion: reduce) {
   .orbit {
     animation: none;
+  }
+}
+
+/* The smallest phones have no room for it. The foot of the home page has the same link. */
+@media (max-width: 359px) {
+  .star-link {
+    display: none;
   }
 }

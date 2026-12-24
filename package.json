@@ -4,6 +4,10 @@
   "private": true,
   "description": "Every GitHub repository is a star. Watch yours ignite, burn and die.",
   "license": "MIT",
+  "author": {
+    "name": "harkham",
+    "url": "https://github.com/harkham"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.18"

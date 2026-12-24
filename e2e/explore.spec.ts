@@ -108,7 +108,7 @@ test('goes from a public account to a folder and back without asking GitHub twic
   await expect(page).toHaveURL(/&path=src$/);
   await button(page, 'Open folder').click();
   await expect(page).toHaveURL(/&path=src%2Fui$/);
-  await expect(page.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: /^GitHub/ })).toHaveAttribute(
     'href',
     'https://github.com/someone/something/blob/HEAD/src/ui/a%20%231.ts',
   );

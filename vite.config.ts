@@ -50,6 +50,7 @@ export default defineConfig({
     __VERSION__: JSON.stringify(manifest.version),
     __COMMIT__: JSON.stringify(commit),
     __SOURCE__: JSON.stringify(repository ? `https://github.com/${repository}` : ''),
+    __AUTHOR__: JSON.stringify(manifest.author),
   },
   worker: { format: 'es' },
   build: { target: 'es2023', chunkSizeWarningLimit: 700 },
