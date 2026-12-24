@@ -56,7 +56,7 @@ export function App() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== 'm' || event.repeat) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if ((event.target as HTMLElement).closest('input, select')) return;
+      if ((event.target as HTMLElement).closest('input:not([type="range"]), select')) return;
       if (canPlay) useSound.getState().toggle();
     };
     window.addEventListener('keydown', onKey);

@@ -5,7 +5,7 @@ import { captionAt } from '../core/narrative.ts';
 import { summary } from '../core/studio.ts';
 import { slugOf } from '../github/atlas.ts';
 import type { ViewOptions } from '../render/view.ts';
-import { CommitCount, visibleCommits } from './CommitCount.tsx';
+import { CommitCount } from './CommitCount.tsx';
 import { soundTrack } from './sound.ts';
 import { useStore } from './store.ts';
 
@@ -54,7 +54,7 @@ function frame(
   ctx.shadowColor = '#000';
   ctx.shadowBlur = 12;
   ctx.font = 'bold 52px system-ui';
-  ctx.fillText(plural(visibleCommits(state), 'commit'), 360, 176, 640);
+  ctx.fillText(plural(state.commits, 'commit'), 360, 176, 640);
   ctx.restore();
   const { title, text } = subtitle(life, state);
   ctx.font = 'bold 47px system-ui';

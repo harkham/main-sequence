@@ -7,6 +7,7 @@ import {
   CLEAR,
   EPILOGUE,
   FLASH_AT,
+  hasEpilogue,
   type Life,
   stateAt,
   timeOfWeek,
@@ -15,6 +16,7 @@ import {
 import { captionAt, forecast, readings } from '../src/core/narrative.ts';
 import { WEEK } from '../src/core/types.ts';
 import { displayRadius, holeRadius } from '../src/render/direction.ts';
+import { impacts } from '../src/render/streams.ts';
 import { history, recorded, weeks } from './histories.ts';
 
 /** Every quarter of a second of a life. */
@@ -40,6 +42,103 @@ function expectSane(life: Life) {
 }
 
 describe('the simulation', () => {
+  it('builds the core from week zero, then continues with week one', () => {
+    const life = buildLife(history([6, 9]));
+    expect(BIRTH).toBe(2.5);
+    expect(life.duration).toBe(41);
+    expect(stateAt(life, 0.7)).toMatchObject({ commits: 0, ignition: 0 });
+    const first = impacts(life).filter((m) => m.at < BIRTH);
+    expect(first).toHaveLength(6);
+    for (const [i, { at }] of first.entries()) {
+      expect(stateAt(life, at - 0.001).commits).toBe(i);
+      expect(stateAt(life, at + 0.001).commits).toBe(i + 1);
+    }
+    const core = stateAt(life, 1.8);
+    expect(core.ignition).toBeGreaterThan(0);
+    expect(core.ignition).toBeLessThan(1);
+    expect(stateAt(life, BIRTH)).toMatchObject({ commits: 6, ignition: 1 });
+    expect(stateAt(life, timeOfWeek(life, 1)).commits).toBe(15);
+    expect(stateAt(life, 1.8)).toEqual(core);
+  });
+
+  it('keeps the count exact even when the first week needs bundling', () => {
+    for (const count of [1, 30, 101, 100000]) {
+      const life = buildLife(history([count]));
+      expect(impacts(life)).toHaveLength(Math.min(36, count));
+      expect(stateAt(life, BIRTH).commits).toBe(count);
+      expect(stateAt(life, life.duration).commits).toBe(count);
+    }
+  });
+
+  it('lands the first grain on the count even with undated commits', () => {
+    const life = buildLife(history([1, 2], { totalCommits: 4 }));
+    const grain = impacts(life)[0];
+    if (!grain) throw new Error('Missing first commit');
+    expect(stateAt(life, grain.at - 0.001).commits).toBe(0);
+    expect(stateAt(life, grain.at + 0.001).commits).toBe(1);
+  });
+
+  it('leaves the dust of the smallest projects in suspension', () => {
+    for (const commits of [[1], [4], [1, 0, 1, 2], [2, ...weeks(200, 0), 2]]) {
+      for (const archived of [false, true]) {
+        const h = history(commits, { archived });
+        const life = buildLife(h, { stopNow: true });
+        expect(life).toMatchObject({
+          light: null,
+          collapse: null,
+          events: [],
+          hypothetical: false,
+        });
+        expect(hasEpilogue(life)).toBe(false);
+        expect(life.duration).toBe(BIRTH + BURN);
+        expectSane(life);
+        for (const time of moments(life)) {
+          const state = stateAt(life, time);
+          expect(state).toMatchObject({ phase: 'nebula', ignition: 0, luminosity: 0 });
+          expect(state.cloud).toBe(1);
+        }
+        const end = stateAt(life, life.duration);
+        expect(captionAt(life, end)).toMatchObject({ title: 'Dust cloud' });
+        expect(captionAt(life, end).text).toContain('5');
+      }
+    }
+    expect(forecast(buildLife(history([1, 1])))).toContain('3 more commits');
+    expect(forecast(buildLife(history([4])))).toContain('1 more commit ');
+  });
+
+  it('lights a star on the fifth commit, whenever it comes', () => {
+    for (const commits of [[5], [4, 1, 0], [3, 0, 0, 0, 1, 1, 7], [1, ...weeks(300, 0), 4, 1, 1]]) {
+      for (const stopNow of [false, true]) {
+        const life = buildLife(history(commits), { stopNow });
+        const { light } = life;
+        if (!light) throw new Error('It must light up');
+        expect(stateAt(life, light.at - 0.01).ignition).toBe(0);
+        if (light.week) {
+          expect(stateAt(life, light.at - 0.02).commits).toBeLessThan(5);
+          expect(stateAt(life, light.at + 0.02).commits).toBeGreaterThanOrEqual(5);
+        }
+        expect(stateAt(life, light.lit)).toMatchObject({ ignition: 1, phase: 'burning' });
+        expect(life.events[0]).toMatchObject({ kind: 'ignition', at: light.lit });
+        // The clock of the birth never goes back, nor jumps.
+        let before = stateAt(life, 0).formation;
+        for (let time = 0.02; time < light.lit + 1; time += 0.02) {
+          const { formation } = stateAt(life, time);
+          expect(formation).toBeGreaterThanOrEqual(before);
+          expect(formation - before).toBeLessThan(0.12);
+          before = formation;
+        }
+      }
+    }
+  });
+
+  it('lights up in time to explode, even when a whole history comes at the last minute', () => {
+    const life = buildLife(history([1, ...weeks(300, 0), 60_000]));
+    if (!life.light || !life.collapse) throw new Error('It must explode');
+    expect(life.light.lit).toBeLessThan(life.collapse.at - 5);
+    expect(stateAt(life, life.collapse.at - 5)).toMatchObject({ ignition: 1 });
+    expect(stateAt(life, life.duration).remnant).toBe('black-hole');
+  });
+
   it('gives the same star for the same history', () => {
     const [first] = recorded;
     if (!first) throw new Error('No recorded star');
@@ -74,7 +173,7 @@ describe('the simulation', () => {
     fc.assert(
       fc.property(anyHistory, fc.boolean(), (h, stopNow) => {
         const life = buildLife(h, { stopNow });
-        expect(life.events[0]?.kind).toBe('ignition');
+        expect(life.events[0]?.kind).toBe(life.light ? 'ignition' : undefined);
         for (let i = 0; i <= 12; i++) {
           const state = stateAt(life, (life.duration * i) / 12);
           for (const value of [state.mass, state.temperature, state.radius, state.luminosity]) {

@@ -161,22 +161,64 @@ main > * > *,
   background: var(--veil);
 }
 
+.sound {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
 .sound svg {
   display: block;
 }
 
 /* A button of the navigation, but not one that leads somewhere. */
 .masthead .sound {
-  flex: none;
-  min-height: 44px;
   margin: 0 -14px 0 -16px;
+}
+
+.masthead .sound button {
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 8px;
 }
 
-.masthead .sound:hover,
-.masthead .sound[aria-pressed="true"] {
+.masthead .sound button:hover,
+.masthead .sound button[aria-pressed="true"] {
   background: var(--veil);
+}
+
+/* Its padding is a bridge: the mouse goes down to the slider without losing it. */
+.volume {
+  position: absolute;
+  z-index: 3;
+  top: 100%;
+  right: 0;
+  padding-top: 8px;
+}
+
+.volume > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 12px;
+  background: rgb(8 13 24 / 0.96);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.5);
+}
+
+.volume input[type="range"] {
+  flex: none;
+  width: 132px;
+  height: 32px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.volume output {
+  min-width: 3ch;
+  text-align: right;
+  font-size: 0.9rem;
 }
 
 /* It follows the navigation as one more of its buttons would. */
@@ -1109,6 +1151,9 @@ main {
 
   .masthead .sound {
     margin: 0 -9px 0 -10px;
+  }
+
+  .masthead .sound button {
     padding: 0 9px;
   }
 

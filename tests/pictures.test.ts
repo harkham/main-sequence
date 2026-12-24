@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { Points, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { renderCard } from '../src/core/card.ts';
 import { BIRTH, buildLife, stateAt, timeOfWeek } from '../src/core/life.ts';
@@ -6,6 +7,7 @@ import { spectrum, yearTicks } from '../src/core/spectrum.ts';
 import { type AtlasEntry, atlasEntry, findEntry, slugOf } from '../src/github/atlas.ts';
 import { cameraDistance, gasAt, swarmAround } from '../src/render/direction.ts';
 import { noiseData } from '../src/render/noise.ts';
+import { Streams } from '../src/render/streams.ts';
 import { history, recorded, weeks } from './histories.ts';
 
 describe('spectrum', () => {
@@ -77,6 +79,13 @@ describe('card', () => {
     expect(renderCard(pulsar)).not.toMatch(/stroke-dasharray|h0/);
   });
 
+  it('draws a cloud when there are too few commits', () => {
+    const svg = renderCard(buildLife(history([3], { stars: 0 })));
+    expect(svg).toContain('is a dust cloud"');
+    expect(svg).not.toContain('url(#s)"/>');
+    expect(svg.match(/h0/g)).toHaveLength(150 + 3);
+  });
+
   it('cannot be used to inject markup', () => {
     const svg = renderCard(buildLife(history([1], { repo: 'a/<script>"\'&' })));
     expect(svg).not.toContain('<script');
@@ -84,6 +93,58 @@ describe('card', () => {
 });
 
 describe('art direction', () => {
+  it('draws the dust into a core, leaves some in orbit and retraces the same paths', () => {
+    const life = buildLife(history([5]));
+    const streams = new Streams();
+    streams.load(life);
+    const grains = streams.group.children.find((part) => part instanceof Points);
+    if (!grains) throw new Error('Missing dust');
+    const positions = (time: number) => {
+      streams.update(life, stateAt(life, time), [], new Vector3(0, 0, 10), 0);
+      const { geometry } = grains;
+      return geometry.getAttribute('position').array.slice(0, 3 * geometry.drawRange.count);
+    };
+    const start = positions(0);
+    const falling = positions(1.7);
+    const orbit = positions(BIRTH);
+    expect(orbit.length).toBeGreaterThan(0);
+    expect(orbit.length).toBeLessThan(falling.length);
+    const spread = (xyz: typeof start) => Math.hypot(...xyz) / Math.sqrt(xyz.length);
+    expect(spread(falling)).toBeLessThan(spread(start) * 0.6);
+    expect(positions(BIRTH + 1)).toHaveLength(0);
+    expect(positions(1.7)).toEqual(falling);
+    streams.dispose();
+  });
+
+  it('keeps every commit of a small project in sight, until the fifth pulls them all in', () => {
+    const brightest = (commits: number[], time: number) => {
+      const life = buildLife(history(commits));
+      const streams = new Streams();
+      streams.load(life);
+      const grains = streams.group.children.find((part) => part instanceof Points);
+      if (!grains) throw new Error('Missing dust');
+      const at = (life.light?.at ?? 0) + time;
+      streams.update(life, stateAt(life, at), [], new Vector3(0, 0, 10), 3);
+      const { geometry } = grains;
+      const { array } = geometry.getAttribute('heat');
+      let commitsInSight = 0;
+      for (let i = 0; i < geometry.drawRange.count; i++) {
+        if ((array[2 * i] ?? 0) > 0.95 && (array[2 * i + 1] ?? 0) > 2.7) commitsInSight++;
+      }
+      const total = geometry.drawRange.count;
+      streams.dispose();
+      return { commitsInSight, total };
+    };
+    const one = brightest([1], 41);
+    const four = brightest([1, 1, 1, 1], 41);
+    expect(one.commitsInSight).toBe(1);
+    expect(four.commitsInSight).toBe(4);
+    expect(four.total).toBeGreaterThan(1.5 * one.total);
+    expect(brightest([1, 1, 1, 1, 1, 0, 0], 0.98).commitsInSight).toBe(0);
+    // The fifth one came this very week: the star lights up on the last frame.
+    expect(brightest([1, ...weeks(400, 0), 4], 41).commitsInSight).toBe(0);
+  });
+
   it('gives finite numbers at any time', () => {
     for (const h of recorded) {
       const life = buildLife(h, { stopNow: true });

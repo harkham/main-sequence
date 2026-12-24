@@ -34,11 +34,15 @@ export function spectrum(life: Life, columns: number): Float32Array {
     if (from < BIRTH) {
       power = 0.02 + 0.1 * smoothstep(BIRTH * 0.4, BIRTH, from) * texture;
     } else if (from < collapse) {
+      const dark = state.phase === 'nebula';
       let peak = 0;
       const first = Math.floor(weekAtTime(life, from));
       const last = Math.max(first, Math.ceil(weekAtTime(life, Math.min(to, collapse))) - 1);
       for (let w = first; w <= last; w++) peak = Math.max(peak, activity[w] ?? 0);
-      power = (0.1 + 0.2 * state.vitality) * texture + 0.95 * peak ** 0.75;
+      // Before the first light, commits only show as faint lines.
+      power = dark
+        ? 0.05 * texture + 0.3 * peak ** 0.75
+        : (0.1 + 0.2 * state.vitality) * texture + 0.95 * peak ** 0.75;
       if (life.collapse && to > life.collapse.at) {
         const flash = Math.exp(-Math.max(0, from - life.collapse.at) * 2.2);
         power += 1.2 * flash;

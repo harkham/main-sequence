@@ -7,8 +7,14 @@ import {
   formatTemperature,
   plural,
 } from './format.ts';
-import { BIRTH, type Life, type StarState } from './life.ts';
-import { BLACK_HOLE_MASS, commitsFromMass, SUPERNOVA_MASS, starName } from './physics.ts';
+import { BIRTH, isSparse, type Life, type StarState } from './life.ts';
+import {
+  BLACK_HOLE_MASS,
+  commitsFromMass,
+  FIRST_LIGHT,
+  SUPERNOVA_MASS,
+  starName,
+} from './physics.ts';
 import { sizeOf } from './scale.ts';
 import type { Remnant } from './types.ts';
 
@@ -32,7 +38,8 @@ const starving = (state: StarState) => state.accretion > 0.12;
 export function stageName(life: Life, state: StarState): string {
   switch (state.phase) {
     case 'nebula':
-      return state.ignition > 0.4 ? 'Protostar' : 'Nebula';
+      if (state.ignition > 0.15) return 'Protostar';
+      return isSparse(life.light) ? 'Dust cloud' : 'Nebula';
     case 'swelling':
       return state.mass >= SUPERNOVA_MASS ? 'Red supergiant' : 'Red giant';
     case 'shedding':
@@ -58,7 +65,7 @@ export function captionAt(life: Life, state: StarState): Caption {
   if (phase === 'nebula') {
     return {
       title,
-      text: 'An idea, some gas and some dust. Gravity does the rest.',
+      text: nebulaText(life, state),
     };
   }
   const quiet = phase === 'burning' || phase === 'giant' || phase === 'swelling';
@@ -112,8 +119,16 @@ export function captionAt(life: Life, state: StarState): Caption {
   }
 }
 
+function nebulaText(life: Life, state: StarState): string {
+  if (!isSparse(life.light) || !state.commits || state.commits >= FIRST_LIGHT)
+    return 'Each commit adds matter. Gravity pulls it together.';
+  return life.dead && !life.light
+    ? `The commits stopped before the ${FIRST_LIGHT} it takes to light a star. The dust still drifts.`
+    : `The dust is still too thin to shine. It takes ${FIRST_LIGHT} commits to light a star.`;
+}
+
 function burningText(state: StarState): string {
-  if (state.time < BIRTH + 1.5) return 'Small and dim, but burning.';
+  if (state.formation < BIRTH + 1.5) return 'Small and dim, but burning.';
   if (state.vitality > 0.985) {
     return 'Commits arrive at their best pace ever. It burns at full power.';
   }
@@ -156,10 +171,21 @@ export function readings(life: Life, state: StarState, lost = 0): Reading[] {
   const { history } = life;
   if (state.phase === 'nebula') {
     return [
-      { label: 'Mass', value: '–', meaning: 'no commit yet' },
+      {
+        label: 'Mass',
+        value: state.commits ? formatMass(state.mass) : '–',
+        meaning: 'gathering dust',
+      },
       { label: 'Surface', value: '–', meaning: 'no surface yet' },
-      { label: 'Radius', value: '–', meaning: 'a cloud, still falling in' },
-      { label: 'Planets', value: '–', meaning: 'nobody here yet' },
+      {
+        label: 'Radius',
+        value: '–',
+        meaning:
+          isSparse(life.light) && state.commits < FIRST_LIGHT
+            ? 'a cloud in suspension'
+            : 'a cloud, still falling in',
+      },
+      { label: 'Planets', value: '–', meaning: 'no orbits yet' },
     ];
   }
 
@@ -234,6 +260,10 @@ export const contributorTotal = (count: number) =>
     : formatCount(count);
 
 export function forecast(life: Life): string {
+  if (!life.light) {
+    const more = FIRST_LIGHT - Math.round(life.history.totalCommits);
+    return `Not a star yet. It needs ${plural(more, 'more commit', 'more commits')} to light up.`;
+  }
   const mass = life.tracks.mass[life.endWeek] ?? 0.1;
   const name = REMNANT_NAME[life.fate].toLowerCase();
   if (life.collapse) {

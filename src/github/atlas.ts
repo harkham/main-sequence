@@ -24,10 +24,11 @@ export const findEntry = (atlas: AtlasEntry[], repo: string) =>
 const round = (n: number) => Number(n.toPrecision(3));
 
 export function atlasEntry(life: Life): AtlasEntry {
+  const from = life.light?.lit ?? BIRTH;
   // Four seconds before the blast, it starts to swell.
-  const burning = life.collapse ? life.collapse.at - 4 - BIRTH : BURN;
+  const burning = (life.collapse ? life.collapse.at - 4 : BIRTH + BURN) - from;
   const track = Array.from({ length: POINTS }, (_, i): [number, number] => {
-    const state = stateAt(life, BIRTH + burning * (i / (POINTS - 1)));
+    const state = stateAt(life, from + burning * (i / (POINTS - 1)));
     return [round(state.temperature), round(state.luminosity)];
   });
   return {

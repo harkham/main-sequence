@@ -3,6 +3,7 @@ import { renderCard } from '../core/card.ts';
 import { dateOfWeek, formatMass, formatMonth, plural } from '../core/format.ts';
 import { buildLife, type Life, stateAt } from '../core/life.ts';
 import { stageName } from '../core/narrative.ts';
+import { FIRST_LIGHT } from '../core/physics.ts';
 import { FINISH, pairAt, project, projectionStart, summary, threshold } from '../core/studio.ts';
 import { slugOf } from '../github/atlas.ts';
 import { parseRepo } from '../github/client.ts';
@@ -72,6 +73,10 @@ interface Props {
   life: Life;
   view: ViewOptions;
 }
+/** Two stars can meet. A cloud of dust has no surface to collide with. */
+const tooThin = ({ history }: Life) =>
+  `${history.repo} is still a cloud of dust. It takes ${FIRST_LIGHT} commits to make a star.`;
+
 function Binary({ life, view, companion }: Props & { companion?: string }) {
   const atlas = useStore((s) => s.atlas);
   const left = useMemo(() => (life.hypothetical ? buildLife(life.history) : life), [life]);
@@ -96,6 +101,10 @@ function Binary({ life, view, companion }: Props & { companion?: string }) {
       setError('Choose a different owner/name or GitHub URL.');
       return;
     }
+    if (!left.light) {
+      setError(tooThin(left));
+      return;
+    }
     const controller = new AbortController();
     request.current = controller;
     setError('');
@@ -105,7 +114,9 @@ function Binary({ life, view, companion }: Props & { companion?: string }) {
       if (controller.signal.aborted) return;
       if (history.repo.toLowerCase() === left.history.repo.toLowerCase())
         throw new Error('Choose a different repository.');
-      setRight(buildLife(history));
+      const companion = buildLife(history);
+      if (!companion.light) throw new Error(tooThin(companion));
+      setRight(companion);
       setQuery(history.repo);
       setProgress(1);
       setPlaying(false);
@@ -389,7 +400,9 @@ function Future({ life, view }: Props) {
           ? 'Already a black hole.'
           : daily
             ? `Black hole threshold in ${plural(Math.ceil(remaining / daily), 'day')} at this pace.`
-            : 'No more fuel. Watch the light fade.'}
+            : life.light
+              ? 'No more fuel. Watch the light fade.'
+              : 'Too few commits to light up. The dust keeps drifting.'}
       </p>
       <label>
         {fraction === 0 ? 'Snapshot' : 'Simulated future'} ·{' '}

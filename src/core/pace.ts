@@ -1,4 +1,4 @@
-import { BIRTH, BURN, CLEAR, type Life, stateAt, timeOfWeek } from './life.ts';
+import { BIRTH, BURN, CLEAR, isSparse, type Life, stateAt, timeOfWeek } from './life.ts';
 import { clamp, lerp, smoothstep } from './physics.ts';
 
 /** Playback speed when nothing happens. */
@@ -39,6 +39,8 @@ export function paceAt(life: Life, time: number): number {
     const away = time < at ? at - time : time - at - seconds;
     pace = Math.min(pace, 1 + 3 * Math.max(0, away));
   };
+  const { light } = life;
+  if (isSparse(light) && light) hold(light.at, light.lit - light.at);
   for (const { at } of life.events) hold(at, EVENT_HOLD);
   if (collapse && time < collapse.at) hold(collapse.at - 4, 4);
   for (const { firstWeek } of life.history.contributors)

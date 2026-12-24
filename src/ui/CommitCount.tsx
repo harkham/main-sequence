@@ -3,14 +3,9 @@ import { dateOfWeek, formatCount, formatMonth } from '../core/format.ts';
 import { BIRTH, BURN, type Life, type StarState } from '../core/life.ts';
 import { StarCount } from './GitHubStars.tsx';
 
-// The tracks already include week zero while the birth cloud is still forming.
-export function visibleCommits(star: StarState) {
-  return star.phase === 'nebula' ? 0 : star.commits;
-}
-
 /** `children` go under the unit, beside the number. */
 export function CommitCount({ star, children }: { star: StarState; children?: ReactNode }) {
-  const count = visibleCommits(star);
+  const count = star.commits;
   return (
     <span className="commit-count">
       <strong>{formatCount(count)}</strong>{' '}
@@ -43,7 +38,7 @@ export function ProgressLine({
       <CommitCount star={star}>
         {' '}
         <span className="date">
-          {star.phase === 'nebula'
+          {star.phase === 'nebula' && star.commits === 0
             ? `Before ${date}`
             : epilogue
               ? life.hypothetical

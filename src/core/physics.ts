@@ -1,7 +1,7 @@
 import type { Remnant } from './types.ts';
 
 /** Surface temperature of the Sun, in kelvin. */
-const SUN_TEMPERATURE = 5772;
+export const SUN_TEMPERATURE = 5772;
 /** Radius of the Sun, in kilometres. */
 export const SUN_RADIUS_KM = 695_700;
 
@@ -12,6 +12,8 @@ export const SUPERNOVA_MASS = 8;
  * wait for its fuel to run out: it explodes as soon as it is this heavy.
  */
 export const BLACK_HOLE_MASS = 20;
+/** Commits it takes to light a star. With fewer, the dust stays in suspension. */
+export const FIRST_LIGHT = 5;
 
 export const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;

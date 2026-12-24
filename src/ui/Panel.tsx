@@ -97,7 +97,7 @@ export function Panel() {
             <>
               <p>{forecast(life)}</p>
               {/* It shows how a star ends. A black hole is past that. */}
-              {!life.collapse && (
+              {life.light && !life.collapse && (
                 <button type="button" className="quiet" onClick={stopCommits}>
                   Stop all commits
                 </button>

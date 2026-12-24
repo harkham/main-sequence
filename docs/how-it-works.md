@@ -12,6 +12,10 @@
 
 ## How to read a star
 
+Open a repository and watch the first 2.5 seconds. Dust drifts, spirals inward and forms a glowing core. The bright trails carry the first week’s commits. The counter rises as they land. GitHub gives us weekly totals, so we spread those arrivals evenly and group them into at most 36 trails. The finer dust shows the motion of the cloud.
+
+It takes **five commits** to light a star. With one to four, the dust stays in suspension: it gets denser with each commit, and every one of them remains visible as a brighter grain. The fifth makes the cloud fall in, whether it comes in the first week or years later. [The first version of this project](https://harkham.github.io/main-sequence/?repo=harkham/main-sequence&demo) had four commits, so it is still a cloud. A cloud that gets no more commits never burns, so it has no ending either.
+
 | In the repository                                           | In the sky                                                                                                   |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | All its commits                                             | Its mass. A hundred commits weigh one Sun                                                                    |
@@ -26,7 +30,8 @@ As in the real sky, the ending depends on the mass:
 
 | Commits         | What remains                     | For example       |
 | --------------- | -------------------------------- | ----------------- |
-| Under 6,400     | A white dwarf, in a shell of gas | left-pad, request |
+| Under 5         | A cloud of dust, never lit       | Main Sequence 0.1 |
+| 5 to 6,400      | A white dwarf, in a shell of gas | left-pad, request |
 | 6,400 to 40,000 | A pulsar, after a supernova      | Atom, AngularJS   |
 
 The heaviest projects do not wait for the end. At 40,000 commits a star cannot hold itself up any more: it explodes while people still work on it, and becomes a black hole. Every new commit falls in and makes it grow, without a limit. Its disc of gas shines with the pace of the project. If commits stop, the light goes out.
@@ -44,26 +49,26 @@ _Save card_ exports a portrait for your own README, and so does `pnpm card owner
 
 ## What it sounds like
 
-Press the speaker button, or `M`. The sound is off until you ask for it, and it plays everywhere: the film, the repositories, the collisions and the videos you record.
+Press the speaker button or `M`, then use the slider under the speaker. Your browser remembers the volume. Studio recordings use the full mix when sound is on.
 
-There is no recording and no sample. Every instrument is an equation, computed by a web worker in two or three seconds when you first turn the sound on, and then played by the data:
+This is a sonification. Your browser turns the simulated data into sound, much as scientists make [solar vibrations audible](https://science.nasa.gov/svs/sounds-of-the-sun/). Sound cannot travel through a vacuum. The wind, fly-bys and explosions are artistic choices.
 
-| In the repository      | In the sound                                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Weeks with commits     | The tune. The busier the project, the fuller the bar, and the higher the notes. Each repository has a motif of its own, drawn from its name |
-| Its pace               | The colour of the strings. A hot, busy star is bright and in a major key. A red giant is dark, in the relative minor                        |
-| Each GitHub star       | A bell. The first eight are counted one by one, larger crowds climb a ladder: 1, 3, 10, 30, 100…                                            |
-| A new contributor      | Two notes, from their own side of the star                                                                                                  |
-| A major release        | A gong                                                                                                                                      |
-| Forty thousand commits | The core falls in, everything goes quiet for an instant, and the star explodes. A black hole takes the bass, as loud as the project is busy |
-| The end of a project   | The heartbeat of a pulsar, or the glass of a white dwarf                                                                                    |
+| In the simulation     | What you hear                                                              |
+| --------------------- | -------------------------------------------------------------------------- |
+| Dust gathers          | A low rumble builds until a short pulse marks ignition.                    |
+| A star grows          | Its surface rumbles more slowly as gravity at the surface falls.           |
+| A busy week           | The rumble gets louder and brighter.                                       |
+| GitHub stars gather   | A rush of air builds. Each completed ring lands with a soft thud.          |
+| A contributor arrives | Their planet sweeps across the stereo field.                               |
+| A major release       | A slow pressure wave spreads out.                                          |
+| The core collapses    | The sound narrows to the centre, cuts out briefly and bursts on the flash. |
+| A black hole feeds    | The gas grows louder as commits arrive. The sound fades with the disc.     |
 
-What is real in it:
+Three astronomical observations shape the mix.
 
-- Everything is tuned to **B flat**, the note of the black hole in the Perseus cluster. NASA's Chandra telescope [saw its sound waves](https://chandra.harvard.edu/press/03_releases/press_090903.html) cross the gas around it in 2003, 57 octaves below the middle of a piano.
-- The pulsar beats like PSR B0329+54, every 0.714 seconds, and its beam sweeps past on the first of four beats, on screen as in your ears.
-- Two black holes that merge chirp as they did for LIGO in 2015: their note climbs as (t₀ − t)^(−3/8), as general relativity says, only slower.
-- Space carries no sound, of course. Everything else is a film score.
+- **Stars.** For [solar-like oscillations](https://www.aanda.org/articles/aa/pdf/2014/10/aa24313-14.pdf), the frequency of maximum power scales roughly with surface gravity divided by the square root of temperature. We apply that trend to the simulated stars and compress the range for playback.
+- **Pulsars.** The beam sweeps past once every 0.7145 seconds at normal speed. The burst has a strong centre and two weaker shoulders. Their timing follows the [13 cm radio profile of PSR B0329+54](https://arxiv.org/abs/1802.03710). The strengths vary from turn to turn.
+- **Black hole mergers.** A six-second chirp rises from 35 Hz to about 150 Hz at merger. It settles near 250 Hz and quickly fades. The frequencies approximate [GW150914](https://dcc.ligo.org/public/0123/G1600220/010/GW150914-FactSheet.pdf), with time stretched for the animation. The sound of gas returns as the new disc forms.
 
 ## From a GitHub account to a single file
 
@@ -71,7 +76,7 @@ What is real in it:
 | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | [![Nine public repositories in the galaxy of @harkham](../assets/galaxy.jpg)](https://harkham.github.io/main-sequence/?galaxy=harkham&demo) | [![Folders and files at the root of Main Sequence](../assets/code-map.jpg)](https://harkham.github.io/main-sequence/?map=harkham/main-sequence) |
 
-1. Enter a GitHub username or organization. The film visits up to nine repositories in order of creation: the first, the newest, and between them those with the most stars and the longest work. The others light up along the way. Beside each star, its GitHub stars are counted first: each one is a point of light that lands in orbit when the counter reaches it, and crowds form rings, one after the other. Then its whole life goes by in about six seconds, with a running commit count and the spectrum of the repository view. Meteor trails follow the same clock as the count. Dust gathers around new planets, major releases send out waves and the largest black holes stretch and swallow planets. The film lingers on the weeks with commits, so you can watch a young project gain mass and change colour. If GitHub does not send the commits in time, the star gets a portrait drawn from its dates instead. Pause or scrub at any time, and click a star to open it. In the last shot, a path of light joins the visited stars in order.
+1. Enter a GitHub username or organization. The film visits up to nine repositories in order of creation: the first, the newest, and between them those with the most stars and the longest work. The others light up along the way. Beside each star, its GitHub stars are counted first: each one is a point of light that lands in orbit when the counter reaches it, and crowds form rings, one after the other. Then its whole life goes by in about six seconds, with a running commit count and the spectrum of the repository view. Meteor trails follow the same clock as the count. Dust gathers around new planets, major releases send out waves and the largest black holes stretch and swallow planets. The film lingers on the weeks with commits, so you can watch a young project gain mass and change colour. A project with fewer than five commits stays a cloud. If GitHub does not send the commits in time, the star gets a portrait drawn from its dates instead. Pause or scrub at any time, and click a star to open it. In the last shot, a path of light joins the visited stars in order.
 2. Select **Explore galaxy** for the searchable map. Colour shows the main language and size reflects GitHub stars. **Play account story** takes you back to the film.
 3. Click a star or a repository name to play its **Commit history**. To explore the default branch instead, choose **Code map** above the galaxy first. Folders are planets and files are moons. Larger bodies hold more bytes.
 4. Pick a planet and choose **Open folder**. Try [the shaders in this project](https://harkham.github.io/main-sequence/?map=harkham/main-sequence&path=src%2Frender), select `star.ts`, then open the file on GitHub. **Copy link** shares the current folder or account.
@@ -84,8 +89,8 @@ The maps work without WebGL. Each page shows up to 12 repositories or 24 folders
 
 Open a repository and choose **Studio ↗** beside its owner. The three previews on the home page play Linux and Atom or put React and Svelte in orbit together. All three use recorded histories and require no GitHub API calls.
 
-- **Compare** puts two projects in orbit around their common centre of mass. Try React with Linux. Drag the shared slider to compare the same fraction of each story, or press **Play both**. The dates can differ. **Collide** lets them fall into each other in an 18-second film that you can scrub. **Reset orbits** restores the pair.
-- **Cinema** follows the star with a moving camera and slows down supernovas. The controls fade as you watch. **Record 9:16** records from the current frame to the end or until you choose **Stop & save**. The browser crops the scene, adds captions and saves a 720 × 1280 WebM or MP4 locally, with the sound if it is on. This needs WebGL 2, canvas capture and MediaRecorder. Frame rate depends on the device.
+- **Compare** puts two projects in orbit around their common centre of mass. Try React with Linux. Drag the shared slider to compare the same fraction of each story, or press **Play both**. The dates can differ. Both need at least five commits, because a cloud has no surface to collide with. **Collide** lets them fall into each other in an 18-second film that you can scrub. **Reset orbits** restores the pair.
+- **Cinema** follows the star with a moving camera and slows down supernovas. The controls fade as you watch. **Record 9:16** records from the current frame to the end or until you choose **Stop & save**. The browser crops the scene, adds captions and saves a 720 × 1280 WebM or MP4 locally, with the sound if it is on, at full level whatever your volume. This needs WebGL 2, canvas capture and MediaRecorder. Frame rate depends on the device.
 - **Planets** visits the most active contributors. Click a planet in the regular view or select a name in Studio. The login seeds the terrain and ring tilt, and the number of commits sets its relative size. **Visit galaxy** opens the contributor’s public projects.
 - **Future** appends up to fifty years of hypothetical weekly activity to a copy of the snapshot. Set the rate to zero to see the star run out of fuel. Closing the tool restores the original history.
 - **Behind the scenes** exposes the live frame rate, draw calls, rendered points, mesh and individual effects. Move a ray past the horizon in a cross-section of the black-hole shader and explore the GLSL source.
@@ -109,7 +114,7 @@ What happens depends on what both projects have become, and on their commits put
 
 ## What is true, and what is not
 
-One law is invented: the one that turns commits into mass. From there, the physics is simplified but real.
+Two rules are invented: the one that turns commits into mass, and the five commits it takes to light a star. From there, the physics is simplified but real.
 
 - Temperature, size and brightness follow the scaling laws of real stars (T ∝ M^0.5, R ∝ M^0.8, Stefan-Boltzmann).
 - Colours are those of a black body, only more vivid. White is the white of Vega, as for astronomers, and not the white of a screen. Otherwise the Sun would not be yellow.
@@ -148,7 +153,7 @@ flowchart LR
 - **Maps load independently.** A galaxy fetches up to 100 repositories at a time. A worker renders the spiral arms once per account from a seed based on its name. The stars stay in place as the dust moves behind them. The film fetches every page and identifies a partial result if GitHub interrupts the load. The code map reads paths and sizes from the [Git tree](https://docs.github.com/en/rest/git/trees#get-a-tree) without fetching file contents. When GitHub truncates a tree, the app requests one level and measures folders as you open them.
 - **The film is a pure function of time too.** `plotJourney` gives the position, the lens and the roll of the camera at any second, so the timeline can jump anywhere. Tests fly the whole route and check that the camera never cuts nor enters a star. Only the star in the foreground is drawn in full, with the shaders of the repository view. It stays at the origin while a galaxy of 62,000 particles and ray-marched dust moves around it.
 - **The film does not wait for commit statistics.** It starts with the list of repositories, and reads the commits of the stars it will visit while the camera dives. `replayAt` then fits a life into one visit. An answer that arrives late never changes a star on screen. When you open a star from a live account, the app reuses its repository details and any statistics already in flight.
-- **The sound is a pure function of time as well.** `lifeMix` and `lifeCues` say what a star should sound like at any second, so you can drag the timeline into the middle of an explosion and hear the middle of an explosion. The instruments come from a small synthesiser in plain TypeScript: spectra turned into endless loops by a Fourier transform, struck plates and bars solved mode by mode, and a computed reverberation. As there is no browser in it, unit tests measure each instrument: its level, its pitch, its seams, and that it never clicks.
+- **The sound follows the simulation.** `lifeMix` sets the continuous sounds and `lifeCues` schedules events. A web worker builds seamless loops and short effects, and Web Audio mixes them as the scene changes. The pulsar uses the viewing angle to keep each burst aligned with its beam. Tests measure the signal level, loop seams, burst timing and the frequency of the fading chirp.
 - **A 3D flight connects the views.** A perspective camera follows a curved path through 4,200 stars and clouds of dust. Canvas draws their projections, including the other repositories at their positions on the map. The Three.js camera takes over for the final approach to the nebula. Playback waits until arrival.
 - **Gas is ray-marched, and still fluid.** All the shaders share one small 3D noise texture, gas is drawn at a lower resolution, and the engine trades pixels for frames when a graphics card cannot keep up. It measures scenes with and without gas separately, so a slow nebula does not blur the next star.
 - **It does not depend on the show.** Without WebGL, the timeline and the text still work. Everything works from the keyboard, and reduced motion is respected. Browser tests check all of this, with an accessibility audit.
@@ -158,7 +163,7 @@ flowchart LR
 | `src/core`   | The physics, the life of a star, its story. No browser, no dependency |
 | `src/github` | Requests, aggregation, recorded stars                                 |
 | `src/render` | The engine and its shaders                                            |
-| `src/audio`  | The instruments, the harmony and the mixing desk                      |
+| `src/audio`  | Sound synthesis, scheduling and the Web Audio mixer                   |
 | `src/ui`     | The interface                                                         |
 
 ## GitHub API usage

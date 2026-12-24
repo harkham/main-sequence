@@ -19,21 +19,23 @@ import { demoStar } from '../src/github/demo.ts';
 import { burst } from '../src/render/collision.ts';
 import { impacts } from '../src/render/streams.ts';
 
-const young = buildLife(demoStar);
+// Two more commits than the recorded demo, which is still a cloud.
+const star = { ...demoStar, commits: [6], totalCommits: 6 };
+const young = buildLife(star);
 const big = project(young, 120, 5);
 describe('repository studio', () => {
   it('starts a projection at the recorded total, including unattributed commits', () => {
-    const partial = buildLife({ ...demoStar, totalCommits: 20 });
+    const partial = buildLife({ ...star, totalCommits: 20 });
     const future = project(partial, 10, 1);
     expect(stateAt(future, projectionStart(partial, future)).commits).toBe(20);
     expect(stateAt(future, future.duration).commits).toBe(20 + 3640);
-    expect(partial.history.commits).toEqual([4]);
+    expect(partial.history.commits).toEqual([6]);
     expect(future.dead).toBe(false);
   });
   it('keeps zero activity and a restart distinct', () => {
     expect(project(young, 0, 1).dead).toBe(true);
     expect(big.collapse).not.toBeNull();
-    expect(project(buildLife({ ...demoStar, archived: true }), 1, 3).dead).toBe(false);
+    expect(project(buildLife({ ...star, archived: true }), 1, 3).dead).toBe(false);
   });
   it('never sends a black hole back through its original supernova', () => {
     const future = project(big, 20, 50);
@@ -42,6 +44,17 @@ describe('repository studio', () => {
     expect(start.commits).toBe(big.history.totalCommits);
     const dormant = project(young, 0, 1);
     expect(project(dormant, 0, 50)).toBe(dormant);
+  });
+  it('lights up a cloud in the future, but not when nothing more is written', () => {
+    const cloud = buildLife(demoStar);
+    expect(stateAt(cloud, cloud.duration).phase).toBe('nebula');
+    expect(summary(cloud)).toMatchObject({ title: 'Not a star yet' });
+    const future = project(cloud, 1, 1);
+    expect(stateAt(future, projectionStart(cloud, future)).commits).toBe(4);
+    expect(stateAt(future, future.duration).ignition).toBe(1);
+    const silent = project(cloud, 0, 2);
+    expect(stateAt(silent, silent.duration)).toMatchObject({ phase: 'nebula', commits: 4 });
+    expect(summary(silent).title).toBe('It never lit up');
   });
   it('keeps the orbit barycentric up to contact', () => {
     for (const t of [0, 2, 5, 7.8, IMPACT, 10]) {
@@ -82,7 +95,7 @@ describe('repository studio', () => {
     expect(a + b).toBeLessThan(1.6);
   });
   it('explodes only when there is matter to throw out, and thins with time', () => {
-    const dead = buildLife({ ...demoStar, archived: true });
+    const dead = buildLife({ ...star, archived: true });
     expect(burst(collisionResult(...pairAt(big, big, 1)).end, 1)).toBeNull();
     expect(burst(collisionResult(...pairAt(dead, big, 1)).end, 1)).toBeNull();
     expect(burst('Core collapse', 0)).toBeNull();
@@ -98,7 +111,7 @@ describe('repository studio', () => {
     expect(thin).toBe(1);
   });
   it('synchronizes different durations and distinguishes tidal disruption from merger', () => {
-    const dead = buildLife({ ...demoStar, archived: true });
+    const dead = buildLife({ ...star, archived: true });
     const pair = pairAt(dead, big, 1);
     expect(pair[0].remnant).toBe('white-dwarf');
     expect(outcome(...pair)).toBe('Tidal disruption');
@@ -107,8 +120,8 @@ describe('repository studio', () => {
   });
   it('counts completed inactive weeks only between active ones', () => {
     const h = {
-      ...demoStar,
-      commits: [2, 0, 0, 0, 0, 2, 0],
+      ...star,
+      commits: [3, 0, 0, 0, 0, 3, 0],
       fetchedAt: demoStar.fetchedAt + 6 * WEEK,
     };
     expect(summary(buildLife(h)).lines[2]).toBe('Returned after 4 quiet weeks.');
@@ -118,6 +131,6 @@ describe('repository studio', () => {
     expect(impacts(big)).toEqual(queue);
     expect(queue.length).toBeLessThan(3000);
     expect(queue.every((m, i) => m.at >= (queue[i - 1]?.at ?? 0))).toBe(true);
-    expect(impacts(young)).toHaveLength(4);
+    expect(impacts(young)).toHaveLength(6);
   });
 });

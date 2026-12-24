@@ -14,6 +14,7 @@ import {
   BLACK_HOLE_MASS,
   clamp,
   commitsFromMass,
+  FIRST_LIGHT,
   mainSequenceRadius,
   mainSequenceTemperature,
   massFromCommits,
@@ -66,29 +67,35 @@ export function summary(life: Life) {
     active++;
     previous = i;
   }
-  const born = formatMonth(dateOfWeek(h.startWeek, 0));
+  const { light } = life;
+  const born = formatMonth(dateOfWeek(h.startWeek, Math.ceil(light?.week ?? 0)));
   const people =
     h.contributorCount === 1
       ? '1 contributor'
       : `${contributorTotal(h.contributorCount)} contributors`;
-  const highlight =
-    longest >= 4
+  const highlight = !light
+    ? `It takes ${FIRST_LIGHT} commits to light a star.`
+    : longest >= 4
       ? `Returned after ${plural(longest, 'quiet week')}.`
       : `Active in ${plural(active, 'week')}.`;
   const ending = stageName(life, stateAt(life, life.duration));
-  const title = life.hypothetical
-    ? 'If the commits stopped'
-    : life.dead
-      ? `What remains · ${ending}`
-      : life.collapse
-        ? 'Still growing'
-        : h.contributorCount === 1
-          ? 'One author, one star'
-          : 'Still burning';
+  const title = !light
+    ? life.dead
+      ? 'It never lit up'
+      : 'Not a star yet'
+    : life.hypothetical
+      ? 'If the commits stopped'
+      : life.dead
+        ? `What remains · ${ending}`
+        : life.collapse
+          ? 'Still growing'
+          : h.contributorCount === 1
+            ? 'One author, one star'
+            : 'Still burning';
   return {
     title,
     lines: [
-      `First light in ${born}.`,
+      `First ${light ? 'light' : 'dust'} in ${born}.`,
       `${plural(h.totalCommits, 'commit')} · ${people}`,
       highlight,
       ending,
@@ -98,7 +105,10 @@ export function summary(life: Life) {
 
 // Both films start at first light and reach their last frame together.
 export function pairAt(a: Life, b: Life, progress: number) {
-  const sample = (l: Life) => stateAt(l, BIRTH + progress * (l.duration - BIRTH));
+  const sample = (l: Life) => {
+    const start = l.light?.lit ?? BIRTH;
+    return stateAt(l, start + progress * (l.duration - start));
+  };
   return [sample(a), sample(b)] as const;
 }
 export function outcome(a: StarState, b: StarState) {
@@ -112,6 +122,9 @@ export function outcome(a: StarState, b: StarState) {
 export type Outcome = ReturnType<typeof outcome>;
 export const IMPACT = 8;
 export const FINISH = 18;
+
+/** How much of the new accretion disc has formed after two black holes merge. */
+export const mergedDisc = (time: number) => smoothstep(IMPACT + 0.6, IMPACT + 4.5, time);
 
 /** One fictional history. Reapply the commit scale for a fresh star, keeping
  * the mass of an existing compact remnant when it takes in a companion. */

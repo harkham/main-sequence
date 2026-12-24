@@ -22,6 +22,7 @@ import {
   elapsed,
   envelope,
   IMPACT,
+  mergedDisc,
   type Outcome,
   orbit,
   TOUCH,
@@ -482,7 +483,7 @@ export class Observatory {
     );
     if (kilo) {
       const gain = smoothstep(0.25, 1, age) * (1.2 + 2.6 * Math.exp(-age * 0.5));
-      this.#pulsar.update(gain, age * 0.35);
+      this.#pulsar.update(gain, age * 0.385);
     }
   }
 
@@ -567,7 +568,7 @@ export class Observatory {
     // Each hole can only keep the gas that it pulls more than the other does.
     const share = (r: number) =>
       Math.min(9, (0.66 * separation * Math.sqrt(r / (size + smaller))) / r);
-    const settled = smoothstep(8.6, 12.5, time);
+    const settled = mergedDisc(time);
     const inner = Math.max(1.35 * separation + 0.35, 3.1 * total);
     this.#lens.mesh.visible = true;
     this.#lens.update({

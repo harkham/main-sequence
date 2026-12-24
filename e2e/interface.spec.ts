@@ -78,6 +78,18 @@ test.describe('the timeline', () => {
     await expect(slider(page)).toHaveAttribute('aria-valuetext', /Nebula$/);
   });
 
+  test('leaves a project with four commits in the dust', async ({ page }) => {
+    await page.goto('./?repo=harkham/main-sequence&demo');
+    await slider(page).press('End');
+    await expect(slider(page)).toHaveAttribute('aria-valuetext', /Dust cloud$/);
+    await expect(page.getByRole('heading', { name: 'Dust cloud' })).toBeVisible();
+    await expect(page.locator('.caption')).toContainText('It takes 5 commits to light a star.');
+    await expect(page.locator('.fate')).toContainText('It needs 1 more commit to light up.');
+    await expect(page.getByRole('button', { name: 'Stop all commits' })).toBeHidden();
+    await page.getByRole('button', { name: 'Compare' }).click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('a cloud of dust');
+  });
+
   test('keeps the spectrum and its dates inside the page margins at the last commit', async ({
     page,
   }) => {
@@ -129,6 +141,24 @@ test.describe('the timeline', () => {
     expect(midway).not.toBe('1,528,142');
     await page.locator('.studio-open').click();
     await expect(page.locator('.subtitles .commit-count strong')).toHaveText(midway);
+  });
+  test('counts the first grains as they fall in and unwinds them on rewind', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./?repo=atom/atom');
+    const bar = slider(page);
+    const count = page.locator('.panel .commit-count strong');
+    await bar.press('Home');
+    await expect(count).toHaveText('0');
+    for (let i = 0; i < 3; i++) await bar.press('ArrowRight');
+    // Atom's first week has 33 commits after distributing undated commits.
+    await expect(count).toHaveText('11');
+    await bar.press('ArrowRight');
+    await expect(bar).toHaveAttribute('aria-valuetext', /Protostar$/);
+    await bar.press('ArrowRight');
+    await expect(count).toHaveText('33');
+    await bar.press('ArrowLeft');
+    await bar.press('ArrowLeft');
+    await expect(count).toHaveText('11');
   });
   test('jumps to an event', async ({ page }) => {
     await page.goto('./?repo=request/request');
@@ -309,6 +339,35 @@ test.describe('the sound', () => {
     await page.keyboard.press('m');
     await expect(button).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(() => state(page)).toBe('suspended');
+  });
+
+  test('has a volume, and remembers it', async ({ page }) => {
+    await listen(page);
+    await page.goto('./?repo=torvalds/linux&t=30');
+    const button = page.getByRole('button', { name: 'Sound' });
+    const volume = page.getByRole('slider', { name: 'Volume' });
+    await expect(volume).toBeHidden();
+    await button.click();
+    await expect(volume).toHaveValue('1');
+    await expect.poll(() => level(page), { timeout: 20_000 }).toBeGreaterThan(0.01);
+
+    // The keyboard reaches it from the button.
+    await button.press('Tab');
+    await expect(volume).toBeFocused();
+    await volume.press('Home');
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => level(page)).toBeLessThan(0.0005);
+    // Turning on a sound without volume would be a trick.
+    await page.keyboard.press('m');
+    await expect(volume).toHaveValue('1');
+    for (let i = 0; i < 10; i++) await volume.press('ArrowLeft');
+    await expect(volume).toHaveValue('0.5');
+
+    await page.mouse.click(300, 400);
+    await expect(volume).toBeHidden();
+    await page.reload();
+    await button.hover();
+    await expect(volume).toHaveValue('0.5');
   });
 
   test('comes back with the first click for those who chose it', async ({ page }) => {

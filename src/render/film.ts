@@ -19,11 +19,11 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { Life, StarState } from '../core/life.ts';
-import { clamp, smoothstep } from '../core/physics.ts';
+import { type FirstLight, isSparse, type Life, SPARK, type StarState } from '../core/life.ts';
+import { clamp, lerp, smoothstep } from '../core/physics.ts';
 import { type ProfileStory, RETURN, type Scene as Visit } from '../core/profile.ts';
 import { hash } from '../core/random.ts';
-import { replayAt, replayTiming } from '../core/replay.ts';
+import { flashOfLight, replayAt, replayLight, replayTiming } from '../core/replay.ts';
 import { FREE, NOTICE } from '../core/stargazers.ts';
 import { BlackHole } from './black-hole.ts';
 import { Blast } from './blast.ts';
@@ -110,6 +110,7 @@ export class Film {
   /** Repositories whose commits are known. The others only have a portrait. */
   lives: ReadonlyMap<string, Life> = new Map();
   #life: Life | undefined;
+  #light: FirstLight | null = null;
   #radius = 1;
   #active = 0;
   #clock = 0;
@@ -299,7 +300,10 @@ export class Film {
         (1 - smoothstep(scene.leave, scene.leave + 0.9, time));
     }
     const flash = state ? 0.8 * flashAt(state) : 0;
-    const burst = scene && !this.#reducedMotion ? Math.max(burstOf(age), flash) : 0;
+    const light = scene && life ? replayLight(scene, life) : undefined;
+    // Seconds since the star lit up: as the camera arrives, or at the fifth commit.
+    const lit = light ? age - flashOfLight(light) : light === null ? -Infinity : age;
+    const burst = scene && !this.#reducedMotion ? Math.max(burstOf(lit), flash) : 0;
     if (burst > 0.02) {
       camera.rotateX(Math.sin(clock * 47) * burst * 0.004);
       camera.rotateY(Math.cos(clock * 39) * burst * 0.004);
@@ -328,7 +332,7 @@ export class Film {
       const stars = scene?.project.stars ?? 0;
       let around = { radius: look.radius, left: 1 };
       if (scene && life && state) {
-        this.#replay(scene, life, state, look, age, burst);
+        this.#replay(scene, life, state, look, age, lit, burst);
         around = swarmAround(state, this.#radiusOf(state, stars));
       } else {
         this.#radius = look.radius;
@@ -383,6 +387,7 @@ export class Film {
     state: StarState,
     portrait: Portrait,
     age: number,
+    lit: number,
     burst: number,
   ) {
     const clock = this.#clock;
@@ -390,7 +395,9 @@ export class Film {
     if (this.#life !== life) {
       this.#life = life;
       this.#planets.load(life);
-      if (!this.#reducedMotion) this.#streams.load(life, replayTiming(scene, life).atWeek);
+      this.#light = replayLight(scene, life);
+      if (!this.#reducedMotion)
+        this.#streams.load(life, replayTiming(scene, life).atWeek, this.#light);
     }
     const radius = this.#radiusOf(state, scene.project.stars);
     const now = { ...portrait, radius, temperature: state.temperature, archived: false };
@@ -400,17 +407,21 @@ export class Film {
     this.#star.update(state, radius, flareAt(life, state) + burst, clock, camera);
     this.#planets.update(state, clock, null, camera.position, replayFeast(life, state));
     if (this.#streams.group.visible) {
-      this.#streams.update(life, state, this.#planets.views(), camera.position, age, radius);
+      this.#streams.update(life, state, this.#planets.views(), camera.position, clock, age, radius);
       this.#streams.faceCamera(camera);
     }
-    this.#blast.update(blastAt(life, state) ?? (age < 1.4 ? blastOf(now, age) : null));
+    this.#blast.update(blastAt(life, state) ?? (lit < 1.4 ? blastOf(now, lit) : null));
     this.#hole.update(hole, hole ? smoothstep(1.2, 5, state.ejecta) : 0, state.accretion, clock);
     this.#pulsar.update(
       state.remnant === 'neutron-star' ? smoothstep(1.5, 6, state.ejecta) : 0,
-      clock,
+      Pulsar.angle(clock, this.#reducedMotion),
     );
     const solid = hole ? hole * 2.55 : state.ignition > 0.35 ? radius : 0;
-    const gas = over ? gasAt(state, portrait.tint) : gasOf(now, age);
+    // While it waits for commits, the cloud tightens with each of them.
+    const waiting = lerp(-1.3, -0.7, clamp(state.formation / SPARK));
+    const gas = over
+      ? gasAt(state, portrait.tint)
+      : gasOf(now, isSparse(this.#light) ? Math.max(lit, waiting) : lit);
     this.#gas.update(gas, solid, portrait.seed, clock);
   }
 

@@ -51,6 +51,18 @@ test('draws the cloud where a star is born', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('keeps a cloud in suspension when a project has too few commits', async ({ page }) => {
+  const errors = await open(page, 'repo=harkham/main-sequence&demo');
+  await page.addStyleTag({ content: '.timeline { display: flex !important }' });
+  await page.getByRole('slider').press('End');
+  await page.addStyleTag({ content: 'body .timeline { display: none !important }' });
+  await page.waitForTimeout(1500);
+  const { mean, brightest } = await measure(page);
+  expect(brightest).toBeGreaterThan(90);
+  expect(mean).toBeGreaterThan(8);
+  expect(errors).toEqual([]);
+});
+
 for (const [ending, query] of [
   ['white dwarf', 'repo=request/request'],
   ['pulsar', 'repo=atom/atom'],

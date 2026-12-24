@@ -1,16 +1,14 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Conductor, type Scene } from '../src/audio/conductor.ts';
-import { chordOf, chords, motifOf, noteAt } from '../src/audio/harmony.ts';
 import { instruments } from '../src/audio/instruments.ts';
 import type { Mixer } from '../src/audio/mixer.ts';
-import { buildLife, stateAt } from '../src/core/life.ts';
+import { BIRTH, buildLife, stateAt } from '../src/core/life.ts';
 import { profileStory } from '../src/core/profile.ts';
 import {
   type Cue,
   clashCues,
   crowdCues,
-  driftMix,
   filmCues,
   filmMix,
   flashOf,
@@ -19,6 +17,7 @@ import {
   type Mix,
   NOTHING,
   pairMix,
+  starMix,
 } from '../src/core/score.ts';
 import { gatherSeconds, gazersAt } from '../src/core/stargazers.ts';
 import { FINISH, IMPACT, orbit, outcome, pairAt } from '../src/core/studio.ts';
@@ -31,18 +30,47 @@ const lifeOf = (repo: string) => {
   if (!life) throw new Error(repo);
   return life;
 };
-const known = (cue: Cue) => cue.sound === 'bell' || cue.sound in instruments;
+const known = (cue: Cue) => cue.sound in instruments;
 
 function check(mix: Mix) {
   for (const [key, value] of Object.entries(mix)) {
     if (typeof value !== 'number') continue;
     expect(Number.isFinite(value), key).toBe(true);
     expect(value, key).toBeGreaterThanOrEqual(0);
-    if (!['colour', 'gust', 'chord'].includes(key)) expect(value, key).toBeLessThanOrEqual(1.6);
+    if (key === 'speed') {
+      expect(value).toBeGreaterThanOrEqual(0.64);
+      expect(value).toBeLessThanOrEqual(2);
+    } else if (!['colour', 'gust'].includes(key)) expect(value, key).toBeLessThanOrEqual(1.6);
   }
 }
 
 describe('the score', () => {
+  it('builds a low rumble before a single ignition', () => {
+    const life = lifeOf('atom/atom');
+    const mix = (time: number) => lifeMix(life, stateAt(life, time));
+    expect(mix(0.7).deep).toBe(0);
+    expect(mix(1.5).deep).toBeGreaterThan(mix(1).deep);
+    expect(mix(1.8).wind).toBeGreaterThan(mix(BIRTH).wind);
+    const cues = lifeCues(life).filter((cue) => cue.sound === 'ignite');
+    expect(cues).toHaveLength(1);
+    expect(cues[0]?.at).toBeCloseTo(BIRTH - 0.45);
+  });
+
+  it('ignites with the fifth commit, and stays quiet in a cloud that never does', () => {
+    const at = (commits: number[]) => {
+      const life = buildLife(history(commits));
+      const cues = lifeCues(life).filter((cue) => cue.sound === 'ignite');
+      return { life, cues, end: lifeMix(life, stateAt(life, life.duration)) };
+    };
+    const cloud = at([2, 1]);
+    expect(cloud.cues).toHaveLength(0);
+    expect(cloud.end.fire).toBe(0);
+    expect(cloud.end.wind).toBeGreaterThan(0.1);
+    const late = at([2, 1, 0, 2, 4]);
+    expect(late.cues).toHaveLength(1);
+    expect(late.cues[0]?.at).toBeCloseTo((late.life.light?.lit ?? 0) - 0.45);
+  });
+
   it('has something sensible to play at any moment of any life', () => {
     fc.assert(
       fc.property(
@@ -89,7 +117,9 @@ describe('the score', () => {
     const dwarf = last('request/request');
     expect([pulsar.pulse, hole.pulse, dwarf.pulse]).toEqual([1, 0, 0]);
     expect([pulsar.disc, hole.disc > 0.1, dwarf.disc]).toEqual([0, true, 0]);
-    expect([pulsar.mood, hole.mood, dwarf.mood]).toEqual(['ember', 'abyss', 'glass']);
+    expect(pulsar).toEqual({ ...NOTHING, pulse: 1 });
+    expect(dwarf.deep).toBeGreaterThan(0);
+    expect(dwarf.fire).toBe(0);
   });
 
   it('is brighter when the star is hotter, and quiet when nobody feeds a black hole', () => {
@@ -97,24 +127,57 @@ describe('the score', () => {
     const busy = lifeMix(life, stateAt(life, 20));
     const slow = lifeMix(life, stateAt(life, 40));
     expect(busy.colour).toBeGreaterThan(1.5 * slow.colour);
+    expect(busy.fire).toBeGreaterThan(1.5 * slow.fire);
     const linux = lifeOf('torvalds/linux').history;
     const stopped = buildLife(linux, { stopNow: true });
     const fed = lifeMix(stopped, stateAt(stopped, 40));
     const starved = lifeMix(stopped, stateAt(stopped, stopped.duration));
     expect(starved.disc).toBeLessThan(0.2 * fed.disc);
-    expect(starved.melody).toBeLessThan(0.2);
+    expect(starved.deep).toBeLessThan(0.2 * fed.deep);
+    const empty = starMix({ ...stateAt(stopped, 40), accretion: 0 });
+    expect(empty.deep + empty.disc + empty.wind).toBe(0);
   });
 
-  it('counts GitHub stars when they land', () => {
+  it('keeps the continuous sound of a burning star dominated by its surface', () => {
+    for (const life of lives) {
+      for (let time = BIRTH + 3; time <= life.duration; time += 0.25) {
+        const state = stateAt(life, time);
+        if (state.ejecta >= 0) continue;
+        const { deep, fire } = lifeMix(life, state);
+        expect(fire).toBeGreaterThan(deep);
+      }
+    }
+  });
+
+  it('slows the surface as the star grows, with mass and temperature held in solar units', () => {
+    const life = lifeOf('atom/atom');
+    const at = (time: number) => lifeMix(life, stateAt(life, time)).speed;
+    expect(at(6)).toBeGreaterThan(at(12));
+    expect(at(12)).toBeGreaterThan(at(35));
+    const star = { ...stateAt(life, 12), mass: 1, radius: 1, temperature: 5772 };
+    const speed = starMix(star).speed;
+    expect(starMix({ ...star, radius: 2 }).speed).toBeLessThan(speed);
+    expect(starMix({ ...star, mass: 4, radius: 2 }).speed).toBeCloseTo(speed);
+    expect(starMix({ ...star, temperature: 2 * star.temperature }).speed).toBeLessThan(speed);
+  });
+
+  it('brings the GitHub stars in with a wind, and closes each ring with a blow', () => {
     expect(crowdCues(0, 5)).toEqual([]);
-    expect(crowdCues(6, 5)).toHaveLength(6);
-    for (const [i, { at }] of crowdCues(6, 5).entries())
-      expect(gazersAt(6, at - 5 + 0.05)).toBeGreaterThanOrEqual(i + 1);
-    const crowd = crowdCues(250_000, 0);
-    expect(crowd.length).toBeLessThan(14);
-    expect(crowd.at(-1)?.at).toBeLessThanOrEqual(gatherSeconds(250_000));
-    const notes = crowd.map(({ note }) => note ?? 0);
-    expect(notes).toEqual([...notes].sort((a, b) => a - b));
+    expect(crowdCues(6, 5)).toHaveLength(1);
+    for (const stars of [6, 900, 12_000, 250_000]) {
+      const cues = crowdCues(stars, 5);
+      // The last blow is the last star, and each one is heavier than the one before.
+      expect(cues.at(-1)?.at).toBeCloseTo(5 + gatherSeconds(stars), 6);
+      expect(gazersAt(stars, (cues.at(-1)?.at ?? 0) - 5)).toBe(stars);
+      const levels = cues.map(({ level }) => level);
+      expect(levels).toEqual([...levels].sort((a, b) => a - b));
+      for (const [i, { at }] of cues.entries())
+        if (i) expect(at - (cues[i - 1]?.at ?? 0)).toBeGreaterThan(0.25);
+    }
+    const life = lifeOf('react/react');
+    const wind = (age: number) => lifeMix(life, stateAt(life, BIRTH + age)).wind;
+    const seconds = gatherSeconds(life.history.stars);
+    expect(wind(seconds)).toBeGreaterThan(3 * wind(seconds + 1.1));
   });
 
   it('follows the film of an account from one star to the next', () => {
@@ -169,38 +232,18 @@ describe('the score', () => {
       }
       const cues = clashCues(end);
       expect(cues.every(known)).toBe(true);
-      expect(cues.some(({ at }) => at === IMPACT)).toBe(true);
-    }
-    expect(ends.size).toBe(5);
-  });
-});
-
-describe('the harmony', () => {
-  it('stays in tune, except when a star is about to die', () => {
-    for (const [mood, list] of Object.entries(chords)) {
-      if (mood === 'tense') continue;
-      for (const { warm, air } of list) {
-        const notes = [...warm, ...air];
-        // A semitone in the low notes growls. Higher up, and an octave apart, it shines.
-        for (const a of notes)
-          for (const b of notes)
-            if (a < b && b < 60) expect(b - a, `${mood} ${a} ${b}`).not.toBe(1);
+      if (end === 'Black hole merger') {
+        expect(cues.map(({ sound }) => sound)).toEqual(['chirp']);
+        const orbit = { separation: 0, sides: [0, 0] } as const;
+        const atAge = (age: number) => pairMix(states, orbit, IMPACT + age);
+        expect(atAge(0.5).disc).toBe(0);
+        expect(atAge(2).disc).toBeGreaterThan(0);
+        expect(atAge(5).disc).toBeGreaterThan(atAge(2).disc);
+      } else {
+        expect(cues.some(({ at }) => at === IMPACT)).toBe(true);
       }
     }
-  });
-
-  it('plays the same motif for the same repository, and rests without commits', () => {
-    expect(motifOf('atom/atom')).toEqual(motifOf('atom/atom'));
-    expect(motifOf('atom/atom')).not.toEqual(motifOf('react/react'));
-    const count = (activity: number) =>
-      Array.from({ length: 16 }, (_, step) =>
-        noteAt('bright', motifOf('a'), step, activity),
-      ).filter(Boolean).length;
-    expect(count(0.9)).toBeGreaterThan(count(0.05));
-    const height = (activity: number) =>
-      noteAt('bright', motifOf('a'), 0, activity)?.note ?? Number.NaN;
-    expect(height(1)).toBeGreaterThan(height(0.01));
-    expect(chordOf('bright', -1)).toBe(chords.bright.at(-1));
+    expect(ends.size).toBe(5);
   });
 });
 
@@ -211,8 +254,6 @@ function rehearse() {
   const mixer = {
     set() {},
     beat() {},
-    ring: (_note: number, _level: number, _pan: number, at: number) =>
-      log.push({ sound: 'note', at, late: 0 }),
     play: ({ sound }: Cue, at: number, late = 0) => log.push({ sound, at, late }),
     hush: (_now: number, all: boolean) => hushed.push(all),
   };
@@ -266,23 +307,5 @@ describe('the conductor', () => {
     run({ cues }, 6.02, 7);
     expect(log.filter(({ sound }) => sound === 'riser')).toHaveLength(2);
     expect(log.at(-1)?.late).toBeCloseTo(1.13, 1);
-  });
-
-  it('plays notes for new commits only', () => {
-    const { log, run } = rehearse();
-    const mix = { ...NOTHING, melody: 1 };
-    run({ mix, commits: 5, activity: 1 }, 0, 3);
-    expect(log).toHaveLength(0);
-    for (let i = 0; i < 180; i++)
-      run({ mix, commits: 5 + i, activity: 1 }, 3 + i / 60, 3 + i / 60 + 1e-4);
-    expect(log.length).toBeGreaterThan(8);
-    expect(log.length).toBeLessThan(20);
-  });
-
-  it('leaves a quiet space between two views', () => {
-    const { log, run } = rehearse();
-    run({ mix: driftMix(), playing: false, name: 'space' }, 0, 30);
-    expect(log.length).toBeGreaterThan(3);
-    expect(log.length).toBeLessThan(40);
   });
 });

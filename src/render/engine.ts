@@ -339,6 +339,7 @@ export class Engine {
         state,
         layers.planets ? this.#planets.views() : [],
         camera.position,
+        clock,
       );
       this.#streams.faceCamera(camera);
     }
@@ -358,7 +359,7 @@ export class Engine {
     });
     this.#pulsar.update(
       state.remnant === 'neutron-star' ? smoothstep(1.5, 6, state.ejecta) : 0,
-      clock,
+      Pulsar.angle(clock, this.#reducedMotion),
     );
     // Nothing must show through the star, nor through the shadow of the hole.
     const body = hole ? hole * 2.55 : radius;

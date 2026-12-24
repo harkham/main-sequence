@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildLife } from '../src/core/life.ts';
+import { buildLife, SPARK } from '../src/core/life.ts';
 import { dateAt, MOST_SCENES, profileStory, sceneAt } from '../src/core/profile.ts';
-import { replayAt, replayTiming } from '../src/core/replay.ts';
+import { replayAt, replayLight, replayTiming } from '../src/core/replay.ts';
 import { settledAfter } from '../src/core/stargazers.ts';
 import { WEEK } from '../src/core/types.ts';
 import { demoStar } from '../src/github/demo.ts';
@@ -106,6 +106,30 @@ describe('a life replayed in one visit', () => {
     expect(lost(scene.leave)).toBe(linux.contributors.length);
     expect(lost(half)).toBe(middle);
     expect(lost(scene.time)).toBe(0);
+  });
+
+  it('leaves a small project in the dust, or lights it at its fifth commit', () => {
+    const cloud = buildLife(demoStar);
+    const late = buildLife({
+      ...demoStar,
+      commits: [3, 0, 3, 9],
+      totalCommits: 15,
+      fetchedAt: demoStar.startWeek + 5 * WEEK,
+    });
+    const light = replayLight(scene, late);
+    if (!light) throw new Error('It must light up');
+    let formation = 0;
+    for (let time = scene.time - 1.5; time < scene.leave; time += 1 / 60) {
+      expect(replayAt(scene, cloud, time)).toMatchObject({ phase: 'nebula', ignition: 0 });
+      const state = replayAt(scene, late, time);
+      expect(state.ignition > 0).toBe(state.formation > SPARK);
+      if (state.commits < 5) expect(state.ignition).toBe(0);
+      expect(state.formation).toBeGreaterThanOrEqual(formation);
+      expect(state.formation - formation).toBeLessThan(0.12);
+      formation = state.formation;
+    }
+    expect(replayAt(scene, cloud, scene.leave).commits).toBe(4);
+    expect(replayAt(scene, late, scene.time + light.lit)).toMatchObject({ ignition: 1 });
   });
 
   it('goes from the cloud to the end, counting every commit on the way', () => {

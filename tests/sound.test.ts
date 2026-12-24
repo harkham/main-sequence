@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decibels, limit, peak, pitch, rms, type Sound, silence } from '../src/audio/dsp.ts';
-import { AIR, BEAT, BELL, CHIRP, instruments, RISE, WARM } from '../src/audio/instruments.ts';
+import { instruments, TURNS } from '../src/audio/instruments.ts';
+import { CHIRP, RISER, TURN } from '../src/core/score.ts';
+import { volumeOf } from '../src/ui/sound.ts';
 
 // Half the rate of the real thing: the same equations, twice as fast.
 const RATE = 24_000;
@@ -14,8 +16,7 @@ const get = (name: string) => {
   if (!sound) throw new Error(`No ${name}`);
   return sound;
 };
-const loops = () =>
-  [...bank].filter(([name]) => /^(warm|air|deep|wind|fire|disc|glitter|pulse)/.test(name));
+const loops = () => [...bank].filter(([name]) => /^(deep|wind|fire|disc|pulse)/.test(name));
 const hits = () => [...bank].filter(([name]) => !loops().some(([loop]) => loop === name));
 
 /** The energy of one frequency. */
@@ -70,27 +71,6 @@ describe('the instruments', () => {
     }
   });
 
-  it('are in tune', () => {
-    const notes = [
-      ...WARM.map((note) => ['warm', note] as const),
-      ...AIR.map((note) => ['air', note] as const),
-      ...BELL.map((note) => ['bell', note] as const),
-    ];
-    for (const [name, note] of notes) {
-      const sound = get(name + note);
-      // The bandwidth of a choir spreads its energy: compare whole semitones.
-      const around = (centre: number) => {
-        let sum = 0;
-        for (let cents = -40; cents <= 40; cents += 2)
-          sum += energy(sound, pitch(centre + cents / 100), 0, 60_000);
-        return sum;
-      };
-      const right = around(note);
-      expect(right, `${name}${note}`).toBeGreaterThan(20 * around(note - 1));
-      expect(right, `${name}${note}`).toBeGreaterThan(20 * around(note + 1));
-    }
-  }, 30_000);
-
   it('keep low notes in the middle and open the high ones', () => {
     const correlation = ({ left, right }: Sound) => {
       let both = 0;
@@ -104,14 +84,14 @@ describe('the instruments', () => {
       return both / Math.sqrt(l * r);
     };
     expect(correlation(get('deep'))).toBeGreaterThan(0.9);
-    expect(correlation(get('warm34'))).toBeGreaterThan(0.8);
-    expect(correlation(get('air70'))).toBeLessThan(0.3);
+    expect(correlation(get('pulse'))).toBeGreaterThan(0.7);
+    expect(correlation(get('wind'))).toBeLessThan(0.4);
   });
 
   it('hold their breath before the blast, and hit at once', () => {
     const riser = get('riser');
-    expect(loudest(riser, RISE - 0.5, RISE - 0.2)).toBeGreaterThan(0.3);
-    expect(loudest(riser, RISE - 0.1, RISE)).toBeLessThan(0.001);
+    expect(loudest(riser, RISER - 0.5, RISER - 0.2)).toBeGreaterThan(0.3);
+    expect(loudest(riser, RISER - 0.1, RISER)).toBeLessThan(0.001);
     const boom = get('boom');
     expect(loudest(boom, 0, 0.015)).toBeGreaterThan(0.6);
     // It rolls on for seconds, and small speakers hear it too.
@@ -119,16 +99,51 @@ describe('the instruments', () => {
     expect(energy(boom, 116, 0, RATE)).toBeGreaterThan(1e-7);
   });
 
-  it('turn the pulsar at the speed of the real one', () => {
-    expect(BEAT).toBeCloseTo(0.714, 3);
-    const { left, rate } = get('pulse');
-    expect(left.length / rate).toBeCloseTo(4 * BEAT, 3);
-    for (const beat of [0, 1, 2, 3]) {
-      const after = loudest(get('pulse'), beat * BEAT, beat * BEAT + 0.04);
-      const before = loudest(get('pulse'), beat * BEAT + 0.4, beat * BEAT + 0.5);
-      expect(after).toBeGreaterThan(2 * before);
+  it('burst, land and roll, but never ring like a bell', () => {
+    // A bell is a few high notes that last. Half a second after the start, no single
+    // note may stand out above the middle of a piano.
+    for (const name of ['ignite', 'land', 'pass', 'wave', 'nova', 'boom', 'fire']) {
+      const sound = get(name);
+      const energies: number[] = [];
+      for (let note = 60; note < 108; note += 0.5)
+        energies.push(energy(sound, pitch(note), 0.5 * RATE, 1.3 * RATE));
+      energies.sort((a, b) => a - b);
+      const middle = energies[Math.floor(energies.length / 2)] ?? 0;
+      expect(energies.at(-1), name).toBeLessThan(1e-9 + 300 * middle);
     }
   });
+
+  it.each([RATE, 44_100, 48_000])(
+    'centres each short radio pulse on its sweep at %i Hz',
+    (rate) => {
+      const sound = rate === RATE ? get('pulse') : instruments.pulse?.(rate);
+      if (!sound) throw new Error('No pulse');
+      const { left, right } = sound;
+      expect(left.length / rate).toBeCloseTo(TURNS * TURN, 4);
+      // Include the first sweep, whose leading edge wraps around the loop.
+      const power = (t: number) => {
+        let sum = 0;
+        for (let i = Math.round((t - 0.004) * rate); i < (t + 0.004) * rate; i++) {
+          const k = (left.length + i) % left.length;
+          sum += (left[k] ?? 0) ** 2 + (right[k] ?? 0) ** 2;
+        }
+        return sum;
+      };
+      const cores = [];
+      for (let beat = 0; beat < TURNS; beat++) {
+        const t = beat * TURN;
+        const core = power(t);
+        cores.push(core);
+        for (const offset of [-0.021, 0.019]) {
+          const side = power(t + offset);
+          expect(side).toBeGreaterThan(0.001 * core);
+          expect(side).toBeLessThan(0.5 * core);
+        }
+        expect(loudest(sound, t + 0.04, t + TURN - 0.04)).toBeLessThan(0.001);
+      }
+      expect(Math.max(...cores)).toBeGreaterThan(1.1 * Math.min(...cores));
+    },
+  );
 
   it('chirp up to the merger, as two real black holes', () => {
     const { left, rate } = get('chirp');
@@ -144,15 +159,13 @@ describe('the instruments', () => {
     expect(loudest(get('chirp'), CHIRP - 0.1, CHIRP + 0.1)).toBeGreaterThan(0.6);
   });
 
-  it('answer in a large space, as loud as what they are given', () => {
-    const space = get('space');
-    const gains = [320, 450, 640, 900, 1250, 1800].map((f) => {
-      let sum = 0;
-      for (let i = 0; i < 12; i++) sum += energy(space, f * (0.94 + 0.01 * i));
-      return (sum / 12) * space.left.length ** 2;
-    });
-    const mean = gains.reduce((sum, gain) => sum + gain, 0) / gains.length;
-    expect(Math.abs(10 * Math.log10(mean))).toBeLessThan(4);
+  it('settles near 250 Hz after the merger, then fades without a second impact', () => {
+    const sound = get('chirp');
+    const start = Math.round((CHIRP + 0.14) * RATE);
+    const end = start + Math.round(0.1 * RATE);
+    const ring = energy(sound, 250, start, end);
+    expect(ring).toBeGreaterThan(30 * energy(sound, 58, start, end));
+    expect(loudest(sound, CHIRP + 0.5, CHIRP + 0.6)).toBeLessThan(0.01);
   });
 });
 
@@ -167,4 +180,12 @@ it('limits peaks before they come', () => {
   expect(peak(sound)).toBeLessThanOrEqual(0.901);
   // Far from the peak, nothing has changed.
   expect(sound.left[2000]).toBeCloseTo(0.3 * Math.sin(400), 3);
+});
+
+it('takes any stored volume for what it is, and full volume for nonsense', () => {
+  expect(volumeOf(null)).toBe(1);
+  expect(volumeOf('0.35')).toBe(0.35);
+  expect(volumeOf('0')).toBe(0);
+  expect(volumeOf('7')).toBe(1);
+  expect(volumeOf('loud')).toBe(1);
 });

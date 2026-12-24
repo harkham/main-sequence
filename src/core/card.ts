@@ -77,6 +77,18 @@ function gazers({ repo, stars }: Life['history'], radius: number) {
   return { back: wrap(dots + halves.back), front: wrap(halves.front) };
 }
 
+/** Too few commits for a star: its dust, and one brighter grain for each of them. */
+function dustCloud({ repo }: Life['history'], commits: number, light: string) {
+  const next = random(hash(`${repo}/dust`));
+  const grains = (count: number, reach: number) =>
+    Array.from({ length: count }, () => {
+      const angle = 2 * Math.PI * next();
+      const away = reach * (0.2 + 0.8 * next() ** 0.8);
+      return `M${(520 + away * Math.cos(angle)).toFixed(1)} ${(86 + 0.72 * away * Math.sin(angle)).toFixed(1)}h0`;
+    }).join('');
+  return `<g transform="rotate(-18 520 86)" fill="none" stroke-linecap="round"><ellipse cx="520" cy="86" rx="104" ry="70" fill="url(#g)"/><path d="${grains(150, 100)}" stroke="${light}" stroke-width="1.4" opacity=".6"/><path d="${grains(commits, 56)}" stroke="#fff" stroke-width="4.5"/></g>`;
+}
+
 /** A self-contained SVG portrait of a star, made to be shown in a README. */
 export function renderCard(life: Life, story?: { title: string; lines: string[] }): string {
   const height = story ? HEIGHT + 184 : HEIGHT;
@@ -100,6 +112,7 @@ ${story.lines
   const glow = toCss(light);
   const rim = toCss(blackbody(Math.max(2000, state.temperature * 0.6), 2));
   const hole = state.remnant === 'black-hole';
+  const cloud = state.phase === 'nebula';
   const radius = state.remnant
     ? hole
       ? clamp(15 + 3.2 * Math.log2(state.mass / 7), 15, 28)
@@ -133,7 +146,9 @@ ${story.lines
   const crowd = scattered(state.remnant) ? { back: '', front: '' } : gazers(history, radius);
   const body = hole
     ? `<ellipse cx="520" cy="86" rx="${disc}" ry="${tilt}" fill="none" stroke="${glow}" stroke-width="7" opacity="${shine}"/><circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="#000" stroke="${glow}" stroke-width="3" stroke-opacity="${Math.max(0.35, shine)}"/><path d="M${520 - disc} 86a${disc} ${tilt} 0 0 0 ${2 * disc} 0" fill="none" stroke="${glow}" stroke-width="7" stroke-opacity="${shine}"/>`
-    : `${around.back}${crowd.back}<circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="url(#s)"/>${crowd.front}${around.front}`;
+    : cloud
+      ? `${crowd.back}${dustCloud(history, state.commits, glow)}${crowd.front}`
+      : `${around.back}${crowd.back}<circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="url(#s)"/>${crowd.front}${around.front}`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" role="img" aria-label="${escapeXml(description)}">
 <defs>
@@ -151,7 +166,7 @@ ${body}
 <text class="q" x="28" y="42" font-size="15">${escapeXml(owner)}</text>
 <text x="26" y="${(46 + nameSize * 0.86).toFixed(1)}" font-size="${nameSize.toFixed(1)}" font-weight="700" letter-spacing="-1">${escapeXml(name)}</text>
 <text x="28" y="128" font-size="17" font-weight="600" style="fill:${glow}">${escapeXml(condition ? `${stage},${condition}` : `${stage}${feeding}`)}</text>
-<text class="q" x="28" y="152" font-size="14">${escapeXml(`${formatMass(state.mass)}, ${state.temperature > 0 ? `${formatTemperature(state.temperature)}, ` : ''}${plural(history.totalCommits, 'commit')}${history.stars ? `, ${plural(history.stars, 'GitHub star')}` : ''}`)}</text>
+<text class="q" x="28" y="152" font-size="14">${escapeXml(`${formatMass(state.mass)}, ${state.temperature > 0 && !cloud ? `${formatTemperature(state.temperature)}, ` : ''}${plural(history.totalCommits, 'commit')}${history.stars ? `, ${plural(history.stars, 'GitHub star')}` : ''}`)}</text>
 ${lines}
 </g>${ending}
 </svg>

@@ -2,8 +2,7 @@
 
 import type { Scene } from '../audio/conductor.ts';
 import { type Life, stateAt } from '../core/life.ts';
-import { type ProfileStory, sceneAt } from '../core/profile.ts';
-import { replayAt } from '../core/replay.ts';
+import type { ProfileStory } from '../core/profile.ts';
 import {
   type Cue,
   clashCues,
@@ -43,7 +42,7 @@ function mealCues(life: Life): Cue[] {
     const now = swallowedPlanets(life, state, replayFeast(life, state));
     if (now > lost && time - last > APART) {
       const pan = now % 2 ? -0.5 : 0.5;
-      cues.push({ at: time - FALL, sound: 'plunge', level: 0.3, pan, echo: 0.6 });
+      cues.push({ at: time - FALL, sound: 'plunge', level: 0.3, pan });
       last = time;
     }
     lost = now;
@@ -57,7 +56,7 @@ export function starScene(store: Store, beam: number | undefined): Scene | null 
   if (!life) return null;
   if (intro) {
     // Behind the title, the black hole of Linux only hums.
-    const mix = { ...driftMix(), deep: 0.3, disc: 0.1 };
+    const mix = { ...driftMix(), deep: 0.1, disc: 0.26 };
     return { name: 'home', time: 0, playing: false, mix, cues: NOTHING };
   }
   const name = life.history.repo;
@@ -92,8 +91,6 @@ export function starScene(store: Store, beam: number | undefined): Scene | null 
     playing,
     mix: lifeMix(life, state),
     cues: once(life, () => [...lifeCues(life), ...mealCues(life)].sort((a, b) => a.at - b.at)),
-    commits: state.commits,
-    activity: state.activity,
     beam,
   };
 }
@@ -107,19 +104,13 @@ export function filmScene(
   playing: boolean,
   beam: number | undefined,
 ): Scene {
-  const scene = sceneAt(story, time);
-  const life = scene && lives.get(scene.project.repo);
-  const state = life && replayAt(scene, life, time);
   return {
     name: `@${owner}`,
-    tune: scene?.project.repo,
     time,
     playing,
     mix: filmMix(story, lives, time),
     // The commits of the stars to come arrive during the film, in a new map.
     cues: once(lives, () => filmCues(story, lives)),
-    commits: state?.commits,
-    activity: state?.activity,
     beam,
   };
 }

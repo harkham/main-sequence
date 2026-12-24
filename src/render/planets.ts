@@ -224,7 +224,8 @@ export class PlanetSystem {
         phase: next(),
         // Kepler's third law. Outer planets take their time.
         speed: 0.42 / distance ** 1.5,
-        arrival: timeOfWeek(life, contributor.firstWeek),
+        // Those who were there before the star wait for it.
+        arrival: Math.max(timeOfWeek(life, contributor.firstWeek), life.light?.lit ?? 0),
         turn: planetTurn(index, contributors.length),
         fall: 0,
       };

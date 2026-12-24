@@ -10,6 +10,7 @@ export class Orchestra {
   readonly #ctx: AudioContext;
   readonly #mixer: Mixer;
   readonly #conductor: Conductor;
+  readonly #speakers: GainNode;
   #tape: MediaStreamAudioDestinationNode | null = null;
   #resting = 0;
 
@@ -17,7 +18,9 @@ export class Orchestra {
     this.#ctx = ctx;
     this.#mixer = new Mixer(ctx);
     this.#mixer.output.gain.value = 0;
-    this.#mixer.output.connect(ctx.destination);
+    this.#speakers = ctx.createGain();
+    this.#mixer.output.connect(this.#speakers);
+    this.#speakers.connect(ctx.destination);
     this.#conductor = new Conductor(this.#mixer);
     const worker = new Worker(new URL('./orchestra.worker.ts', import.meta.url), {
       type: 'module',
@@ -38,6 +41,11 @@ export class Orchestra {
     this.#mixer.volume(1, this.#ctx.currentTime, FADE);
   }
 
+  /** From 0 to 1. The ear hears ratios: halfway has to be well under half the power. */
+  set volume(volume: number) {
+    this.#speakers.gain.setTargetAtTime(volume ** 2, this.#ctx.currentTime, 0.03);
+  }
+
   /** Fades, then gives the sound card back. */
   rest() {
     clearTimeout(this.#resting);
@@ -45,7 +53,7 @@ export class Orchestra {
     this.#resting = window.setTimeout(() => void this.#ctx.suspend(), FADE * 2000);
   }
 
-  /** The same sound, for a recording. */
+  /** The same sound, for a recording. How loud the visitor listens is not its business. */
   get track(): MediaStreamTrack | null {
     if (!this.#tape) {
       this.#tape = this.#ctx.createMediaStreamDestination();

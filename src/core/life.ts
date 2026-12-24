@@ -2,6 +2,7 @@ import { findEvents } from './events.ts';
 import {
   BLACK_HOLE_MASS,
   clamp,
+  FIRST_LIGHT,
   fateOf,
   giantRadius,
   giantTemperature,
@@ -17,9 +18,23 @@ import {
 import { type History, type LifeEvent, type Phase, type Remnant, WEEK } from './types.ts';
 
 /** Playback time is measured in seconds, and has up to three acts. */
-export const BIRTH = 5;
-export const BURN = 36;
+export const BIRTH = 2.5;
+export const BURN = 41 - BIRTH;
 export const EPILOGUE = 20;
+
+/** Suspended dust starts falling before the first grains reach the centre. */
+export const INFALL = 0.7;
+const FIRST_GRAIN = 1.15;
+const LAST_GRAIN = 2.25;
+/** Weekly data gives us a total. Spread the arrivals evenly over the collapse. */
+export const landingAt = (fraction: number) => lerp(FIRST_GRAIN, LAST_GRAIN, fraction);
+
+/** On the clock of a birth, the moment when fusion starts. It is complete at BIRTH. */
+export const SPARK = 1.55;
+/** Where that clock waits while a cloud is too thin, before its first commit. */
+const ADRIFT = 0.4;
+/** Seconds for a cloud to settle around one more commit. */
+const SETTLE = 1;
 
 /** Seconds after the start of the epilogue at which the star lets go. */
 const SWELL_END = 4.5;
@@ -57,11 +72,21 @@ export interface Life {
   dead: boolean;
   /** Whether the ending is imagined: the repository is alive, but what if? */
   hypothetical: boolean;
+  /** When it lights up. Null when there are too few commits: it is still a cloud. */
+  light: FirstLight | null;
   /** How this star ends, or would end if commits stopped now. */
   fate: Remnant;
   /** When it became a black hole, if it did. A project can go on after that. */
   collapse: Collapse | null;
   duration: number;
+}
+
+export interface FirstLight {
+  /** Playback time at which gravity wins, and at which the star is fully lit. */
+  at: number;
+  lit: number;
+  /** The week of the fifth commit, with decimals. 0 if the first week had them all. */
+  week: number;
 }
 
 export interface Collapse {
@@ -86,6 +111,8 @@ export interface StarState {
   vitality: number;
   activity: number;
   commits: number;
+  /** The clock of the birth, in seconds. It waits while there are too few commits. */
+  formation: number;
   /** 0 to 1: how much of the birth cloud is still there. */
   cloud: number;
   /** 0 to 1: whether fusion has started. */
@@ -174,10 +201,12 @@ export function buildLife(history: History, options: { stopNow?: boolean } = {})
   const silent = nowWeek - lastWeek >= SILENCE_WEEKS;
   const dead = history.archived || silent;
   const collapseWeek = Math.max(1, Math.min(nowWeek, lastWeek + SILENCE_WEEKS));
-  const hypothetical = !dead && options.stopNow === true;
   const endWeek = dead ? collapseWeek : nowWeek;
 
   const tracks = buildTracks(history, endWeek + 1);
+  const light = findLight(tracks, endWeek);
+  // What never burned cannot run out of fuel.
+  const hypothetical = !dead && light !== null && options.stopNow === true;
   const life: Life = {
     history,
     tracks,
@@ -185,23 +214,48 @@ export function buildLife(history: History, options: { stopNow?: boolean } = {})
     endWeek,
     dead,
     hypothetical,
+    light,
     fate: fateOf(tracks.mass[endWeek] ?? 0.1),
-    collapse: findCollapse(tracks, endWeek),
-    duration: BIRTH + BURN + (dead || hypothetical ? EPILOGUE : 0),
+    collapse: findCollapse(tracks, endWeek, light),
+    duration: BIRTH + BURN,
   };
+  if (hasEpilogue(life)) life.duration += EPILOGUE;
   life.events = findEvents(life);
   return life;
 }
 
-function findCollapse({ mass }: Tracks, endWeek: number): Collapse | null {
-  const week = mass.findIndex((m) => m >= BLACK_HOLE_MASS);
+function findLight({ cumulative }: Tracks, endWeek: number): FirstLight | null {
+  // The counter on screen is rounded: the star answers when it shows a five.
+  const week = cumulative.findIndex((total) => Math.round(total) >= FIRST_LIGHT);
   if (week < 0) return null;
+  if (week === 0) return { at: SPARK, lit: BIRTH, week };
+  const before = cumulative[week - 1] ?? 0;
+  const after = cumulative[week] ?? before;
+  const fifth = week - 1 + (FIRST_LIGHT - 0.5 - before) / (after - before);
+  const at = timeOfWeek({ endWeek }, fifth);
+  return { at, lit: Math.min(BIRTH + BURN, at + BIRTH - SPARK), week: fifth };
+}
+
+function findCollapse(
+  { mass }: Tracks,
+  endWeek: number,
+  light: FirstLight | null,
+): Collapse | null {
+  const week = mass.findIndex((m) => m >= BLACK_HOLE_MASS);
+  if (week < 0 || !light) return null;
   // Leave time for the birth cloud to clear, and for one last look at the hole.
-  const at = clamp(timeOfWeek({ endWeek }, week), BIRTH + 5.2, BIRTH + BURN - 1);
+  const clear = 5.2;
+  const at = clamp(timeOfWeek({ endWeek }, week), light.lit + clear, BIRTH + BURN - 1);
+  // A whole history imported at the last minute: light the star early enough to explode.
+  const early = light.lit + clear - at;
+  if (early > 0) {
+    light.at -= early;
+    light.lit -= early;
+  }
   return { at, week, haste: Math.max(1, CLEAR / (BIRTH + BURN - at)) };
 }
 
-export const hasEpilogue = (life: Life) => life.dead || life.hypothetical;
+export const hasEpilogue = (life: Life) => life.light !== null && (life.dead || life.hypothetical);
 
 export const timeOfWeek = (life: Pick<Life, 'endWeek'>, week: number) =>
   BIRTH + BURN * clamp(week / life.endWeek);
@@ -215,6 +269,33 @@ function sample(track: Float64Array, week: number): number {
   const b = track[Math.min(i + 1, track.length - 1)] ?? a;
   return lerp(a, b, week - i);
 }
+
+/** Whether the dust waits for more commits before it becomes a star, if it ever does. */
+export const isSparse = (light: FirstLight | null) => light === null || light.week > 0;
+
+/**
+ * The clock of a birth. Enough commits in the first week, and it simply runs. With
+ * fewer, each commit pulls the dust a little closer, and the fifth lets it all fall.
+ */
+export function formationAt(
+  light: FirstLight | null,
+  commitsAt: (time: number) => number,
+  time: number,
+  arrived = time,
+): number {
+  if (!isSparse(light)) return arrived;
+  const waiting = (now: number) => {
+    // Matter takes a moment to settle: average the last second.
+    let commits = 0;
+    for (let i = 0; i < 10; i++) commits += commitsAt(now - (SETTLE * i) / 10) / 10;
+    return SPARK * lerp(ADRIFT / SPARK, 1, clamp(commits / FIRST_LIGHT));
+  };
+  if (!light || time < light.at) return Math.min(arrived, waiting(time));
+  if (time >= light.lit) return BIRTH + time - light.lit;
+  return lerp(waiting(light.at), BIRTH, (time - light.at) / (light.lit - light.at));
+}
+
+const gatheredAt = (time: number) => clamp((time - FIRST_GRAIN) / (LAST_GRAIN - FIRST_GRAIN));
 
 /** The state of a burning star of a given mass and pace. */
 export function burn(mass: number, vitality: number) {
@@ -233,29 +314,34 @@ export function burn(mass: number, vitality: number) {
 
 /**
  * The whole simulation. A pure function of time, so the interface can play it
- * forwards, backwards, or jump anywhere.
+ * forwards, backwards, or jump anywhere. The film of an account has its own pace, so
+ * it brings its own clock for the birth.
  */
-export function stateAt(life: Life, seconds: number): StarState {
+export function stateAt(life: Life, seconds: number, birthClock?: number): StarState {
   const time = clamp(seconds, 0, life.duration);
   const week = weekAtTime(life, time);
   const { tracks } = life;
-  const mass = sample(tracks.mass, week);
+  const commitsAt = (t: number) => sample(tracks.cumulative, weekAtTime(life, t)) * gatheredAt(t);
+  const commits = commitsAt(time);
+  const formation = birthClock ?? formationAt(life.light, commitsAt, time);
+  const mass = time < BIRTH ? massFromCommits(commits) : sample(tracks.mass, week);
   const vitality = sample(tracks.vitality, week);
   const body = burn(mass, vitality);
-  const ignition = smoothstep(BIRTH * 0.55, BIRTH, time);
+  const ignition = smoothstep(SPARK, BIRTH, formation);
 
   const state: StarState = {
     time,
     week,
-    phase: time < BIRTH ? 'nebula' : body.fuel < 0.35 ? 'giant' : 'burning',
+    phase: formation < BIRTH ? 'nebula' : body.fuel < 0.35 ? 'giant' : 'burning',
     mass,
     temperature: body.temperature,
     radius: body.radius,
     luminosity: 0,
     vitality,
     activity: sample(tracks.activity, week),
-    commits: Math.round(sample(tracks.cumulative, week)),
-    cloud: 1 - smoothstep(BIRTH * 0.5, BIRTH + 4, time),
+    commits: Math.round(commits),
+    formation,
+    cloud: 1 - smoothstep(1.8, BIRTH + 2, formation),
     ignition,
     implosion: 0,
     ejecta: -1,

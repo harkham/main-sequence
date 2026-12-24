@@ -42,18 +42,21 @@ export function displayRadius(state: StarState): number {
     // From giant to ember. Even the smallest giant starts at its full size.
     return lerp(0.11, size, clamp(Math.log10(state.radius / 0.0126) / 3.1) ** 1.5);
   }
-  return lerp(size, 0.16, state.implosion) * (0.35 + 0.65 * state.ignition);
+  return lerp(size, 0.16, state.implosion) * (0.15 + 0.85 * state.ignition);
 }
 
 /**
  * GitHub stars circle at a distance from `radius`. A supernova blows them away for
  * good. The gentle end of a small star only pushes them back for a while.
  */
-export function swarmAround({ remnant, ejecta }: StarState, surface: number) {
+export function swarmAround({ remnant, ejecta, phase }: StarState, surface: number) {
   const blown = Math.max(0, ejecta);
   const lost = scattered(remnant);
   return {
-    radius: Math.max(0.35, surface) + (lost ? 4 * blown : 1.5 * blown * Math.exp(1 - blown)),
+    // In a cloud they keep the room that its star will need.
+    radius:
+      Math.max(phase === 'nebula' ? 0.7 : 0.35, surface) +
+      (lost ? 4 * blown : 1.5 * blown * Math.exp(1 - blown)),
     left: lost ? 1 - smoothstep(0.1, 1.5, blown) : 1,
   };
 }
@@ -68,7 +71,7 @@ export function starCentre(width: number, height: number) {
 /** Distance of the camera, in scene units. */
 export function cameraDistance(state: StarState): number {
   const after = Math.max(0, state.ejecta);
-  if (state.phase === 'nebula') return lerp(13.5, 10.8, smoothstep(0, BIRTH, state.time));
+  if (state.phase === 'nebula') return lerp(13.5, 10.8, smoothstep(0, BIRTH, state.formation));
   if (state.phase === 'implosion') return lerp(10.8, 9.6, state.implosion);
   if (state.remnant === 'black-hole') {
     // Step back from the biggest ones, or their planets would hit the camera.
@@ -161,23 +164,23 @@ export function gasAt(state: StarState, tint: Rgb): GasProfile | null {
 }
 
 function birthCloud(state: StarState, tint: Rgb): GasProfile {
-  const t = state.time / BIRTH;
-  const collapse = smoothstep(0.1, 1.5, t);
+  const t = state.formation / BIRTH;
+  const collapse = smoothstep(0.26, 0.9, t);
   return {
-    bound: lerp(6.6, 4.4, collapse),
+    bound: lerp(5.5, 3.2, collapse),
     radius: 0,
     thickness: 1,
-    density: 1.15 * state.cloud * smoothstep(-0.25, 0.2, t),
+    density: 0.26 * state.cloud,
     shell: 0,
     filaments: 0.7,
-    dust: 0.9,
+    dust: 0.54,
     sorting: 0,
     // The same threads, pulled together as the cloud falls in.
-    scale: lerp(0.5, 0.75, collapse),
-    cavity: 2.3 * state.ignition,
-    light: 0.5 + 0.9 * state.ignition + 1.2 * smoothstep(0.2, 0.6, t),
-    inner: mix(OXYGEN, tint, 0.7),
-    outer: mix(HYDROGEN, tint, 0.3),
+    scale: lerp(0.56, 1, collapse),
+    cavity: 1.8 * state.ignition,
+    light: 0.04 + 1.8 * collapse ** 3 + 0.8 * state.ignition,
+    inner: mix(OXYGEN, tint, 0.38 + 0.35 * collapse),
+    outer: mix(HYDROGEN, tint, 0.38),
     glow: blackbody(state.temperature, 1.6),
   };
 }

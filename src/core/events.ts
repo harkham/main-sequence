@@ -16,7 +16,7 @@ const MIN_GAP_SECONDS = 2.6;
 
 /** When two events compete for the same moment, the rarer one wins. */
 const PRIORITY: Record<EventKind, number> = {
-  ignition: 100,
+  ignition: 101,
   supernova: 100,
   collapse: 100,
   nova: 80,
@@ -27,8 +27,12 @@ const PRIORITY: Record<EventKind, number> = {
 };
 
 export function findEvents(life: Life): LifeEvent[] {
+  const { light } = life;
+  // Nothing happens to a star that is not there yet.
+  if (!light) return [];
+  const born = Math.ceil(light.week);
   const candidates = [
-    ignition(life),
+    ignition(life, born),
     ...supernova(life),
     ...novas(life),
     ...flares(life),
@@ -36,15 +40,22 @@ export function findEvents(life: Life): LifeEvent[] {
     ...releases(life),
     ...crowd(life),
     ...collapse(life),
-  ].sort(
-    (a, b) => PRIORITY[b.kind] - PRIORITY[a.kind] || b.strength - a.strength || a.week - b.week,
-  );
+  ]
+    .filter(({ week }) => week >= born)
+    .sort(
+      (a, b) => PRIORITY[b.kind] - PRIORITY[a.kind] || b.strength - a.strength || a.week - b.week,
+    );
 
   const kept: LifeEvent[] = [];
   for (const candidate of candidates) {
-    const major = PRIORITY[candidate.kind] === 100;
+    const major = PRIORITY[candidate.kind] >= 100;
     const exploding = candidate.kind === 'supernova' && life.collapse;
-    const at = exploding ? exploding.at : timeOfWeek(life, candidate.week);
+    const at =
+      candidate.kind === 'ignition'
+        ? light.lit
+        : exploding
+          ? exploding.at
+          : timeOfWeek(life, candidate.week);
     if (major || kept.every((other) => Math.abs(other.at - at) >= MIN_GAP_SECONDS)) {
       kept.push({ ...candidate, at });
     }
@@ -54,13 +65,13 @@ export function findEvents(life: Life): LifeEvent[] {
 
 const month = (life: Life, week: number) => formatMonth(dateOfWeek(life.history.startWeek, week));
 
-function ignition(life: Life): Candidate {
+function ignition(life: Life, week: number): Candidate {
   return {
     kind: 'ignition',
-    week: 0,
+    week,
     strength: 0.4,
     title: 'First light',
-    text: `The first commit lands in ${month(life, 0)}, and fusion begins.`,
+    text: `The core ignites. A star is born in ${month(life, week)}.`,
   };
 }
 

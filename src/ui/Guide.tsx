@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { BLACK_HOLE_MASS, commitsFromMass, SUPERNOVA_MASS } from '../core/physics.ts';
+import { BLACK_HOLE_MASS, commitsFromMass, FIRST_LIGHT, SUPERNOVA_MASS } from '../core/physics.ts';
 import { AUTHOR, SOURCE } from '../version.ts';
 
 const commits = (mass: number) => Math.round(commitsFromMass(mass)).toLocaleString('en-US');
@@ -44,8 +44,9 @@ export function Guide() {
           </button>
         </header>
         <p>
-          Every public GitHub repository is a star, and its commits are the fuel. The site reads the
-          real history of the project, week by week, and replays it as the life of a star.
+          Every commit adds dust to a cloud. At {FIRST_LIGHT} commits, gravity wins: the cloud falls
+          in and a star lights up. With fewer, the dust stays in suspension. From there, each new
+          commit adds mass and fuel. The simulation follows the project’s history week by week.
         </p>
 
         <h3>What you are looking at</h3>
@@ -112,10 +113,10 @@ export function Guide() {
 
         <h3>The sound</h3>
         <p>
-          Press the speaker, or the M key. The commits play the tune: the busier the week, the
-          higher the note. The colour of the star is the colour of the chords, each GitHub star is a
-          bell, and a black hole takes the bass. Nothing is recorded. Your browser computes every
-          instrument, tuned to B flat, the note of the black hole of the Perseus cluster.
+          Press the speaker or M, then set the volume below the speaker. Your browser turns the
+          simulation into sound. Busy weeks stir the surface of the star. When Atom becomes a
+          pulsar, listen for a short burst each time its beam sweeps past. Around a black hole, the
+          sound fades as the gas runs out.
         </p>
 
         <h3>What is real</h3>

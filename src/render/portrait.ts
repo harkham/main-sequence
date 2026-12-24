@@ -1,6 +1,6 @@
 /** What the star of a repository looks like, from what its public listing says. */
 
-import type { StarState } from '../core/life.ts';
+import { BIRTH, type StarState } from '../core/life.ts';
 import { blackbody, clamp, lerp, logLerp, smoothstep } from '../core/physics.ts';
 import { hash, random } from '../core/random.ts';
 import type { Project } from '../github/explore.ts';
@@ -84,6 +84,7 @@ export function starOf(look: Portrait, age: number): StarState {
     vitality: 0.3 * look.vigour,
     activity: 0.45 + 0.5 * look.vigour,
     commits: 0,
+    formation: BIRTH + age,
     cloud: 0,
     ignition,
     implosion: 0,
@@ -117,17 +118,19 @@ export function gasOf(look: Portrait, age: number): GasProfile {
       outer: look.accent,
       glow,
     };
+  // Keep the grains visible during the dive, then light up the surrounding gas.
+  const fall = smoothstep(-1.3, -0.15, age) * (1 - lit);
   return {
-    bound: 7.6,
+    bound: 7.6 - 4.1 * fall,
     radius: 0,
     thickness: 1,
     // The light of the star blows a bubble in the cloud that made it.
-    density: lerp(1.15, 0.4, lit) * lerp(1, 0.4, smoothstep(0.8, 4.2, age)),
+    density: lerp(0.24, 0.4, lit) * lerp(1, 0.4, smoothstep(0.8, 4.2, age)),
     shell: 0,
     filaments: 0.8,
     dust: 0.9,
     sorting: 0,
-    scale: 0.58 + (look.seed % 7) * 0.03,
+    scale: (0.58 + (look.seed % 7) * 0.03) * (1 + fall),
     cavity: look.radius * lerp(0.2, 2.2, lit),
     light: 0.35 + 0.75 * lit + 3.2 * burstOf(age),
     inner: look.tint.map((c) => c * 2) as unknown as Rgb,
