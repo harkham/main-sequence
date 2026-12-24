@@ -69,8 +69,9 @@ export function Guide() {
         </p>
         <p>
           Compare runs any two histories side by side, aligned at birth and at the final frame.
-          Collisions and future activity are fictional. Studio also lets you film the star, inspect
-          the shaders and save an illustrated summary.
+          Choose Collide to merge them or Duel to let recent commits pull them around each other.
+          Collisions, duels and future activity are fictional. Studio also lets you film the star,
+          inspect the shaders and save an illustrated summary.
         </p>
         <h3>How a star dies</h3>
         <p>

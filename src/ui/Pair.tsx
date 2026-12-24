@@ -53,15 +53,17 @@ export async function resolvePair(names: Names, signal: AbortSignal): Promise<Na
   return [first, second];
 }
 
-/** On the home page: any two repositories, straight to the collision. */
+/** The home page can open either film directly. */
 export function Collider() {
   const [names, setNames] = useState<Names>(['react/react', 'sveltejs/svelte']);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useStore((s) => s.pending !== null);
 
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const encounter = submitter?.getAttribute('value') === 'duel' ? 'duel' : 'collision';
     if (busy || pending) return;
     setError('');
     setBusy(true);
@@ -69,7 +71,7 @@ export function Collider() {
     try {
       const [first, second] = await resolvePair(names, new AbortController().signal);
       setNames([first, second]);
-      if (await observe(first, { compareWith: second, collide: true })) return;
+      if (await observe(first, { compareWith: second, encounter })) return;
       // The search above would show it too, far from the field to correct.
       setError(useStore.getState().error ?? '');
       dismissError();
@@ -81,15 +83,18 @@ export function Collider() {
   };
 
   return (
-    <form className="collider" aria-label="Collide two stars" onSubmit={submit} noValidate>
+    <form className="collider" aria-label="Two stars in orbit" onSubmit={submit} noValidate>
       <i className="mini-binary" aria-hidden="true" />
       <p>
-        <strong>Collide two stars</strong> Pick any two repositories.
+        <strong>Two stars in orbit</strong> Pick any two repositories.
       </p>
       <div className="duel">
         <PairFields names={names} onChange={setNames} />
-        <button type="submit" disabled={busy || pending}>
+        <button type="submit" value="collision" disabled={busy || pending}>
           Collide
+        </button>
+        <button type="submit" value="duel" disabled={busy || pending}>
+          Duel
         </button>
       </div>
       {error && (

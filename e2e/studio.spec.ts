@@ -229,3 +229,50 @@ test('Cinema fills the screen, and shows only a timeline when the mouse moves', 
   await expect(studio).toHaveCount(0);
   await expect.poll(full).toBe(false);
 });
+
+test('duels the home pair without spoilers and can still collide it', async ({ page }) => {
+  await press(page, 'Main Sequence, home');
+  await press(page, 'Duel');
+  const film = page.getByRole('region', { name: 'Orbital duel' });
+  const slider = film.getByRole('slider', { name: 'Duel timeline' });
+  await expect(slider).toHaveValue('0');
+  await expect(film.locator('.duel-names')).toContainText('react×svelte');
+  await expect(film.getByRole('status')).toBeEmpty();
+  await expect(page.locator('.pair-data')).toHaveCount(0);
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveValue('1');
+  await press(page, 'Fullscreen');
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await slider.press('End');
+  await expect(film.getByRole('status')).toHaveText('Winnersvelte');
+  await slider.press('Home');
+  await expect(film.getByRole('status')).toBeEmpty();
+  await press(page, 'Play duel');
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
+  await press(page, 'Pause duel');
+  await press(page, 'Reset orbits');
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await expect(page.locator('.pair-data')).toContainText('sveltejs/svelte');
+  await press(page, 'Collide');
+  await expect(page.locator('.encounter')).toContainText('Stellar merger');
+});
+
+test('Duel uses the edited pair on a phone and does not give the first star priority', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await press(page, 'Compare');
+  await expect(page.locator('.pair-data')).toContainText('torvalds/linux');
+  await page.getByLabel('First repository').fill('sveltejs/svelte');
+  await page.getByLabel('Second repository').fill('react/react');
+  await press(page, 'Duel');
+  const film = page.locator('.orbital-duel');
+  await expect(film.locator('.duel-names')).toHaveText('svelte×react');
+  expect((await new AxeBuilder({ page }).include('.studio').analyze()).violations).toEqual([]);
+  await page.getByLabel('Duel timeline').press('End');
+  await expect(film.locator('h2')).toHaveText('svelte');
+  await press(page, 'Replay duel');
+  await expect(film.locator('h2')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

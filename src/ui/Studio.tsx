@@ -10,6 +10,7 @@ import { loadHistory } from '../github/source.ts';
 import type { ViewOptions } from '../render/view.ts';
 import { Cinema, download } from './Cinema.tsx';
 import { CommitCount } from './CommitCount.tsx';
+import { Duel } from './Duel.tsx';
 import { Encounter } from './Encounter.tsx';
 import { GitHubStars } from './GitHubStars.tsx';
 import { Inspector } from './Inspector.tsx';
@@ -83,7 +84,7 @@ const tooThin = ({ history }: Life) =>
 const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 function Binary({ life, studio }: { life: Life; studio: Studio }) {
-  const { view, companion, collide } = studio;
+  const { view, companion, encounter } = studio;
   const gpu = useStore((s) => s.drawing === 'ok');
   const [names, setNames] = useState<Names>(() => {
     const { repo } = life.history;
@@ -96,6 +97,7 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
   const [progress, setProgress] = useState(1);
   const [playing, setPlaying] = useState(false);
   const [collision, setCollision] = useState<number | null>(null);
+  const [dueling, setDueling] = useState(false);
   const [paused, setPaused] = useState(false);
   const reduced = prefersReducedMotion();
   const fall = () => {
@@ -104,7 +106,7 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
     setCollision(reduced || !gpu ? FINISH : 0);
   };
   /** Until both stars are there, the pair on screen stays. */
-  async function compare(wanted: Names, falling = false) {
+  async function compare(wanted: Names, film?: Studio['encounter']) {
     request.current?.abort();
     const controller = new AbortController();
     const { signal } = controller;
@@ -130,7 +132,8 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
       setProgress(1);
       setPlaying(false);
       setCollision(null);
-      if (falling) fall();
+      if (film === 'collision') fall();
+      setDueling(film === 'duel');
     } catch (e) {
       if (!signal.aborted)
         setError(e instanceof Error ? e.message : 'Could not load the repositories.');
@@ -140,7 +143,7 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: load the pair once on entry
   useEffect(() => {
-    void compare(names, collide);
+    void compare(names, encounter);
     return () => request.current?.abort();
   }, []);
   const states = useMemo(() => (pair ? pairAt(...pair, progress) : null), [pair, progress]);
@@ -164,7 +167,7 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
     };
     view.special = scene;
   }, [view, states, pair, collision, colliding]);
-  const orbiting = !reduced && collision === null;
+  const orbiting = !reduced && collision === null && !dueling;
   useEffect(() => {
     if (!playing && !colliding && !orbiting) return;
     let last = performance.now();
@@ -185,6 +188,9 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
   useEffect(() => {
     if (progress >= 1) setPlaying(false);
   }, [progress]);
+  if (dueling && pair) {
+    return <Duel pair={pair} view={view} onReset={() => setDueling(false)} />;
+  }
   if (collision !== null && states && pair) {
     return (
       <Encounter
@@ -272,6 +278,18 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
             />
             <button type="button" className="primary" disabled={loading} onClick={fall}>
               Collide
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                setPlaying(false);
+                if (pair.every((l, i) => sameRepo(l.history.repo, names[i] ?? '')))
+                  setDueling(true);
+                else void compare(names, 'duel');
+              }}
+            >
+              Duel
             </button>
           </div>
           <p>Each history runs from first light to its final frame. Collisions are fictional.</p>

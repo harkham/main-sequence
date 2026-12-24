@@ -92,10 +92,44 @@ function frame(
   );
 }
 
+export function useAwake(initial = false) {
+  const [awake, setAwake] = useState(initial);
+  // Nothing but the picture, until the mouse moves.
+  useEffect(() => {
+    let timer = 0;
+    let x = Number.NaN;
+    let y = Number.NaN;
+    const wake = () => {
+      setAwake(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setAwake(false), REST);
+    };
+    const onMove = (event: PointerEvent) => {
+      // Some browsers send a move when the page changes under a mouse that is still.
+      if (event.screenX === x && event.screenY === y) return;
+      x = event.screenX;
+      y = event.screenY;
+      wake();
+    };
+    if (initial) wake();
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerdown', wake);
+    window.addEventListener('keydown', wake);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerdown', wake);
+      window.removeEventListener('keydown', wake);
+    };
+  }, [initial]);
+
+  return awake;
+}
+
 export function Cinema({ life, view }: { life: Life; view: ViewOptions }) {
   const close = useStore((s) => s.openStudio);
   const gpu = useStore((s) => s.drawing === 'ok');
-  const [awake, setAwake] = useState(false);
+  const awake = useAwake();
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState('');
   const recorder = useRef<MediaRecorder | null>(null);
@@ -121,34 +155,6 @@ export function Cinema({ life, view }: { life: Life; view: ViewOptions }) {
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, [close]);
-
-  // Nothing but the picture, until the mouse moves.
-  useEffect(() => {
-    let timer = 0;
-    let x = Number.NaN;
-    let y = Number.NaN;
-    const wake = () => {
-      setAwake(true);
-      clearTimeout(timer);
-      timer = window.setTimeout(() => setAwake(false), REST);
-    };
-    const onMove = (event: PointerEvent) => {
-      // Some browsers send a move when the page changes under a mouse that is still.
-      if (event.screenX === x && event.screenY === y) return;
-      x = event.screenX;
-      y = event.screenY;
-      wake();
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerdown', wake);
-    window.addEventListener('keydown', wake);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerdown', wake);
-      window.removeEventListener('keydown', wake);
-    };
-  }, []);
 
   // The keys of a video player work wherever the focus is.
   useEffect(() => {

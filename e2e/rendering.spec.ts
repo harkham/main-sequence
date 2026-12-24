@@ -288,3 +288,32 @@ for (const [first, second, ending] of [
     expect(errors).toEqual([]);
   });
 }
+
+test('draws the duel and its final star on the shared renderer', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  await page.waitForSelector('canvas[data-ready]', { timeout: 90000 });
+  const press = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click({ timeout: 15000 });
+  await press('Duel');
+  const bar = page.getByRole('slider', { name: 'Duel timeline' });
+  await expect(bar).toBeVisible({ timeout: 15000 });
+  await page.addStyleTag({
+    content: '.duel-names, .cinema-bar, .duel-result { opacity:0!important }',
+  });
+  await expect(page.locator('canvas:visible')).toHaveCount(1);
+  for (const key of ['Home', 'End']) {
+    await bar.press(key);
+    await page.waitForTimeout(650);
+    const { mean, brightest } = await measure(page);
+    expect(mean).toBeGreaterThan(8);
+    expect(mean).toBeLessThan(160);
+    expect(brightest).toBeGreaterThan(180);
+  }
+  expect(errors).toEqual([]);
+});

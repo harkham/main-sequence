@@ -74,6 +74,14 @@
   color: #000;
   font-weight: 650;
 }
+.duel button[value="duel"] {
+  color: #e9f4ff;
+  background: #192942;
+  border: 1px solid #8cc6ff66;
+}
+.duel button:hover:enabled {
+  filter: brightness(1.25);
+}
 .duel button:disabled {
   opacity: 0.6;
   cursor: progress;
@@ -737,7 +745,12 @@ body:has(.studio[open]) {
   .studio .pair-form {
     flex-wrap: wrap;
   }
-  .duel button,
+  .duel .repo-input {
+    flex-basis: 40%;
+  }
+  .duel button {
+    flex: 1;
+  }
   .studio .pair-form button {
     flex: 1 0 100%;
   }

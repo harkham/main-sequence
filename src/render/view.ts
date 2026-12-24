@@ -1,3 +1,4 @@
+import type { DuelFrame } from '../core/duel.ts';
 import type { Life, StarState } from '../core/life.ts';
 import type { Orbit } from '../core/score.ts';
 import type { Contributor } from '../core/types.ts';
@@ -43,6 +44,7 @@ export const defaults: Layers = {
   sky: true,
 };
 export interface ViewOptions {
+  duel?: DuelFrame;
   layers?: Layers;
   special?: SpecialView;
   cinema?: boolean;

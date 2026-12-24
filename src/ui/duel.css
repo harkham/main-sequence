@@ -1,0 +1,136 @@
+.studio:has(.orbital-duel) > :is(header, .gpu) {
+  display: none;
+}
+.orbital-duel {
+  outline: none;
+}
+.orbital-duel canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.duel-names,
+.duel-result {
+  position: absolute;
+  left: 5%;
+  width: 90%;
+  text-align: center;
+  text-shadow:
+    0 2px 6px #000,
+    0 1px 18px #000;
+  pointer-events: none;
+}
+.duel-names {
+  top: max(22px, env(safe-area-inset-top));
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  font-weight: 550;
+  transition: opacity 0.45s;
+}
+.orbital-duel[data-awake="false"] .duel-names {
+  opacity: 0;
+}
+.duel-names span {
+  position: relative;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 16px;
+}
+.duel-names span::before {
+  position: absolute;
+  content: "";
+  width: 6px;
+  height: 6px;
+  left: 1px;
+  top: calc(50% - 3px);
+  border-radius: 50%;
+  color: #8adbff;
+  box-shadow: 0 0 8px currentColor;
+  background: currentColor;
+}
+.duel-names span:last-child::before {
+  left: auto;
+  right: 1px;
+  color: #ffac59;
+}
+.duel-names i {
+  font-style: normal;
+  opacity: 0.6;
+}
+.duel-result {
+  bottom: 18%;
+  overflow-wrap: anywhere;
+}
+.studio .duel-result small {
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  color: white;
+}
+.studio .duel-result h2 {
+  font-weight: 570;
+  font-size: clamp(1.7rem, 4vw, 3rem);
+  letter-spacing: -0.03em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .duel-result:not(:empty) {
+    animation: arrive 0.85s backwards;
+  }
+}
+.orbital-duel time {
+  font-size: 0.8rem;
+  margin: 0 12px 0 4px;
+  min-width: 9em;
+}
+.studio .orbital-duel .cinema-bar > input {
+  appearance: none;
+  height: 40px;
+  min-width: 0;
+  background:
+    linear-gradient(white, white) no-repeat left center,
+    linear-gradient(#fff5, #fff5) no-repeat left center;
+  margin-right: 12px;
+}
+.orbital-duel .cinema-bar > input::-webkit-slider-thumb {
+  appearance: none;
+  background: white;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.orbital-duel .cinema-bar > input::-moz-range-thumb {
+  background: white;
+  width: 8px;
+  height: 8px;
+  border: none;
+  border-radius: 50%;
+}
+@media (max-width: 520px) {
+  .orbital-duel time {
+    display: none;
+  }
+  .orbital-duel .cinema-bar {
+    left: 6px;
+    right: 6px;
+  }
+  .duel-names {
+    gap: 1px;
+    font-size: 0.86rem;
+  }
+}
+@media (max-height: 400px) {
+  .duel-result {
+    bottom: 20%;
+  }
+  .duel-names {
+    top: 10px;
+  }
+  .studio .duel-result h2 {
+    margin: 0;
+    font-size: 1.55rem;
+  }
+}

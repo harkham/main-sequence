@@ -17,7 +17,7 @@ const TOOLS: readonly { tool: Tool; hint: string; picture: ReactNode }[] = [
   },
   {
     tool: 'Compare',
-    hint: 'Put two stars in orbit, then collide them',
+    hint: 'Put two stars in orbit for a collision or a duel',
     picture: (
       <>
         <path className="line" d="M3.5 26.5a18 7.5-22 1 0 33-13a18 7.5-22 1 0-33 13" />

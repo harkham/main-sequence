@@ -34,6 +34,7 @@ import {
   starCentre,
   swarmAround,
 } from './direction.ts';
+import { DuelRenderer } from './duel.ts';
 import { Gas } from './gas.ts';
 import { languageColor } from './languages.ts';
 import { createNoiseTexture } from './noise.ts';
@@ -76,6 +77,8 @@ export class Engine {
   readonly #cinema = new PerspectiveCamera(34, 1, 0.1, 500);
   readonly #createObservatory: () => Observatory;
   #observatory?: Observatory;
+  readonly #noise = createNoiseTexture();
+  #duel?: DuelRenderer;
   readonly #composer: EffectComposer;
   readonly #bloom: BloomEffect;
   readonly #scene = new Scene();
@@ -133,7 +136,7 @@ export class Engine {
     const small = Math.min(window.innerWidth, window.innerHeight) < 600;
     this.#highestRatio = Math.min(window.devicePixelRatio, HIGHEST_RATIO);
 
-    const noise = createNoiseTexture();
+    const noise = this.#noise;
     const sky = bakeSky(this.#renderer, noise, small ? 1024 : 1536);
     this.#scene.background = sky;
     this.#renderer.info.autoReset = false;
@@ -261,6 +264,15 @@ export class Engine {
     const flash = this.#reducedMotion ? 0 : flashAt(state);
 
     this.#renderer.info.reset();
+    if (view.duel) {
+      if (!this.#duel) {
+        this.#duel = new DuelRenderer(this.#noise);
+        this.#disposables.push(this.#duel);
+      }
+      if (this.#quality.observe(delta, true)) this.#applyRatio();
+      this.#duel.draw(this.#renderer, view.duel);
+      return;
+    }
     const { layers = defaults, special, cinema } = view;
     this.#stars.points.visible = layers.sky;
     this.#scene.backgroundIntensity = layers.sky ? SKY_GAIN : 0;

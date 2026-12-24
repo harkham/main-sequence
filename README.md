@@ -27,7 +27,7 @@ It is written in TypeScript, with React, Three.js, hand-written GLSL and Web Aud
 
 [![Linux tears React apart, two black holes about to merge, and a supernova](assets/collisions.jpg)](https://harkham.github.io/main-sequence/?repo=torvalds/linux)
 
-You can also let two projects collide, explore your folders as planets, or look ten years ahead. **[How it all works](docs/how-it-works.md)** has the physics, what is true and what is not, and the limits of the GitHub API.
+You can also let two projects collide or duel in orbit, explore your folders as planets, or look ten years ahead. **[How it all works](docs/how-it-works.md)** has the physics, what is true and what is not, and the limits of the GitHub API.
 
 ## Run it
 

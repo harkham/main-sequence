@@ -71,6 +71,17 @@ export function starScene(store: Store, beam: number | undefined): Scene | null 
     };
   if (special?.kind === 'binary') {
     const { states, collision, falling, orbit = { separation: 9, sides: [-0.3, 0.3] } } = special;
+    const duel = studio?.view.duel;
+    if (duel) {
+      const [a, b] = duel.stars;
+      return {
+        name: special.repos.join(' vs '),
+        time: duel.time,
+        playing: false,
+        cues: NOTHING,
+        mix: pairMix(states, { separation: duel.orbit * 6, sides: [a[0], b[0]] }, null),
+      };
+    }
     return {
       name: special.repos.join(' × '),
       time: collision ?? 0,
