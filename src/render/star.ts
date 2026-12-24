@@ -38,7 +38,8 @@ vec4 settle(vec3 radial, out vec3 outward) {
   float saddle = apart / (1.0 + sqrt(uPartner.w / uWeight));
   float towards = dot(radial, axis);
   float low = 0.0;
-  float high = uWeight + uPartner.w + uWhole * apart;
+  // The rim of the larger star, at that plane, is farther away than both weights together.
+  float high = uWeight + uPartner.w + apart;
   if (uWhole < 0.5 && towards > 0.0) high = min(high, saddle * 1.01 / towards);
   for (int i = 0; i < 14; i++) {
     float r = 0.5 * (low + high);
