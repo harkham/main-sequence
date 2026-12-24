@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { Conductor, type Scene } from '../src/audio/conductor.ts';
 import { instruments } from '../src/audio/instruments.ts';
 import type { Mixer } from '../src/audio/mixer.ts';
+import { FALL } from '../src/core/duel.ts';
 import { BIRTH, buildLife, stateAt } from '../src/core/life.ts';
 import { profileStory } from '../src/core/profile.ts';
 import {
   type Cue,
   clashCues,
   crowdCues,
+  duelCues,
   filmCues,
   filmMix,
   flashOf,
@@ -244,6 +246,19 @@ describe('the score', () => {
       }
     }
     expect(ends.size).toBe(5);
+  });
+
+  it('marks each turn of a duel, then plays the collision at its impact', () => {
+    const upsets = [
+      { at: 9, side: 1 },
+      { at: 21, side: 0 },
+    ] as const;
+    const cues = duelCues({ upsets: [...upsets], end: 'Kilonova' });
+    expect(cues.every(known)).toBe(true);
+    expect(cues.slice(0, 2).map(({ at }) => at)).toEqual([9, 21]);
+    expect(cues.slice(2)).toEqual(
+      clashCues('Kilonova').map((cue) => ({ ...cue, at: cue.at + FALL })),
+    );
   });
 });
 

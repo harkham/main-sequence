@@ -4,6 +4,7 @@
  * is free. Nothing here makes a noise. See src/audio for the orchestra.
  */
 
+import { type Duel, FALL } from './duel.ts';
 import {
   BIRTH,
   BURN,
@@ -395,8 +396,9 @@ export function pairMix(
   [a, b]: readonly [StarState, StarState],
   { separation, sides }: Orbit,
   collision: number | null,
+  forced?: Outcome,
 ): Mix {
-  const { end, body } = collisionResult(a, b);
+  const { end, body } = collisionResult(a, b, forced);
   const close = clamp(1 - separation / SEPARATION);
   // Compress the rise in orbital frequency as the separation shrinks.
   const approach = (SEPARATION / Math.max(separation, 0.55)) ** 0.4;
@@ -479,6 +481,20 @@ export function clashCues(end: Outcome): Cue[] {
         { at: IMPACT + 1.6, sound: 'ignite', level: 0.7 },
       ];
   }
+}
+
+/** Each change of leader is a gust of gas. Then comes the collision, with its own sounds. */
+export function duelCues({ upsets, end }: Pick<Duel, 'upsets' | 'end'>): Cue[] {
+  return [
+    ...upsets.map(({ at, side }) => ({
+      at,
+      sound: 'wave',
+      level: 0.3,
+      rate: 0.8,
+      pan: side ? 0.3 : -0.3,
+    })),
+    ...clashCues(end).map((cue) => ({ ...cue, at: cue.at + FALL })),
+  ].sort((a, b) => a.at - b.at);
 }
 
 /** Between two views, and in front of the maps: only space. */

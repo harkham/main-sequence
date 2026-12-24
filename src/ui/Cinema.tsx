@@ -92,8 +92,8 @@ function frame(
   );
 }
 
-export function useAwake(initial = false) {
-  const [awake, setAwake] = useState(initial);
+function useAwake() {
+  const [awake, setAwake] = useState(false);
   // Nothing but the picture, until the mouse moves.
   useEffect(() => {
     let timer = 0;
@@ -111,7 +111,6 @@ export function useAwake(initial = false) {
       y = event.screenY;
       wake();
     };
-    if (initial) wake();
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerdown', wake);
     window.addEventListener('keydown', wake);
@@ -121,7 +120,7 @@ export function useAwake(initial = false) {
       window.removeEventListener('pointerdown', wake);
       window.removeEventListener('keydown', wake);
     };
-  }, [initial]);
+  }, []);
 
   return awake;
 }

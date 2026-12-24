@@ -7,6 +7,7 @@ import {
   type Cue,
   clashCues,
   driftMix,
+  duelCues,
   filmCues,
   filmMix,
   lifeCues,
@@ -70,16 +71,16 @@ export function starScene(store: Store, beam: number | undefined): Scene | null 
       cues: NOTHING,
     };
   if (special?.kind === 'binary') {
-    const { states, collision, falling, orbit = { separation: 9, sides: [-0.3, 0.3] } } = special;
-    const duel = studio?.view.duel;
+    const { states, collision, falling, duel } = special;
+    const { orbit = { separation: 9, sides: [-0.3, 0.3] } } = special;
     if (duel) {
-      const [a, b] = duel.stars;
+      const { plan, frame } = duel;
       return {
         name: special.repos.join(' vs '),
-        time: duel.time,
-        playing: false,
-        cues: NOTHING,
-        mix: pairMix(states, { separation: duel.orbit * 6, sides: [a[0], b[0]] }, null),
+        time: frame.time,
+        playing: falling,
+        mix: pairMix(states, orbit, frame.film < 0 ? null : frame.film, plan.end),
+        cues: once(plan, () => duelCues(plan)),
       };
     }
     return {

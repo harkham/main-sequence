@@ -1,4 +1,4 @@
-import type { DuelFrame } from '../core/duel.ts';
+import type { Duel, DuelFrame } from '../core/duel.ts';
 import type { Life, StarState } from '../core/life.ts';
 import type { Orbit } from '../core/score.ts';
 import type { Contributor } from '../core/types.ts';
@@ -13,7 +13,7 @@ export type SpecialView =
     }
   | {
       kind: 'binary';
-      place: (index: number, x: number, y: number) => void;
+      place: (index: number, x: number, y: number, opacity: number) => void;
       states: readonly [StarState, StarState];
       seconds: number;
       collision: number | null;
@@ -22,6 +22,8 @@ export type SpecialView =
       stars: readonly [number, number];
       /** Whether they are falling, and not stopped on a frame. */
       falling: boolean;
+      /** A story before the collision, which then follows the frame and not the clock. */
+      duel?: { plan: Duel; frame: DuelFrame };
       /** Where the picture shows them. The renderer writes it, for the sound. */
       orbit?: Orbit;
     };
@@ -44,7 +46,6 @@ export const defaults: Layers = {
   sky: true,
 };
 export interface ViewOptions {
-  duel?: DuelFrame;
   layers?: Layers;
   special?: SpecialView;
   cinema?: boolean;

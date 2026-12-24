@@ -47,6 +47,8 @@ uniform vec3 uOrbit;
 uniform vec4 uBody;
 /** A ball that holds the star. */
 uniform vec4 uPrey;
+/** 1 for a star that stays a ball, and can close over the hole. */
+uniform float uRound;
 /** The stream: angle of its head and of its tail, width, light. */
 uniform vec4 uFlow;
 uniform vec3 uCool, uWarm, uHot;
@@ -94,11 +96,22 @@ float offset(float r, float angle) {
   return r - uOrbit.y * exp(-angle / uOrbit.z);
 }
 
+/** Away from the hole, up, and along the orbit, at the centre of the star. */
+mat3 axes() {
+  vec3 outward = vec3(cos(uOrbit.x), 0.0, -sin(uOrbit.x));
+  return mat3(outward, vec3(0.0, 1.0, 0.0), vec3(outward.z, 0.0, -outward.x));
+}
+
 /** Distance to the star, about. \`local\` is where the point would be on a sphere. */
 float body(vec3 d, float angle, out vec3 local) {
   float reach = angle > 0.0 ? uBody.x : uBody.y;
   local = vec3(offset(length(d.xz), angle) / uBody.z, d.y / uBody.w, angle / reach);
-  return (length(local) - 1.0) * min(uBody.w, reach * uOrbit.y);
+  float size = min(uBody.w, reach * uOrbit.y);
+  if (uRound > 0.0) {
+    local = mix(local, (d - uPrey.xyz) * axes() / uBody.zwz, uRound);
+    size = mix(size, min(uBody.z, uBody.w), uRound);
+  }
+  return (length(local) - 1.0) * size;
 }
 
 /** Same currents and cells as in star.ts, in fewer lookups. */
@@ -231,6 +244,7 @@ vec3 trace(vec3 ray) {
         vec3 onward = vec3(outward.z, 0.0, -outward.x);
         float reach = (local.z > 0.0 ? uBody.x : uBody.y) * uOrbit.y;
         vec3 n = normalize(outward * local.x / uBody.z + vec3(0.0, local.y / uBody.w, 0.0) + onward * local.z / reach);
+        if (uRound > 0.0) n = normalize(mix(n, axes() * normalize(local), uRound));
         light += through * surface(normalize(local), clamp(-dot(n, normalize(v)), 0.0, 1.0));
         through = 0.0;
         break;
@@ -307,6 +321,8 @@ export interface Prey {
   behind: number;
   width: number;
   height: number;
+  /** 0 for a star bent along its orbit, 1 for a ball. */
+  round?: number;
   /** Angles between which the stream runs, its width and its light. */
   head: number;
   tail: number;
@@ -341,6 +357,7 @@ export class Lens {
     uOrbit: { value: new Vector3() },
     uBody: { value: new Vector4() },
     uPrey: { value: new Vector4() },
+    uRound: { value: 0 },
     uFlow: { value: new Vector4() },
     uCool: { value: new Color() },
     uWarm: { value: new Color() },
@@ -393,6 +410,7 @@ export class Lens {
       -prey.distance * Math.sin(prey.angle),
       Math.max(prey.width, prey.height, 1.1 * prey.distance * Math.max(prey.ahead, prey.behind)),
     );
+    u.uRound.value = prey.round ?? 0;
     u.uFlow.value.set(prey.head, prey.tail, prey.stream, prey.glow);
     u.uCool.value.setRGB(...cool);
     u.uWarm.value.setRGB(...warm);

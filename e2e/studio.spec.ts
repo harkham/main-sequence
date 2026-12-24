@@ -230,23 +230,36 @@ test('Cinema fills the screen, and shows only a timeline when the mouse moves', 
   await expect.poll(full).toBe(false);
 });
 
-test('duels the home pair without spoilers and can still collide it', async ({ page }) => {
+test('duels the home pair, keeps the winner for the end and can still collide it', async ({
+  page,
+}) => {
   await press(page, 'Main Sequence, home');
   await press(page, 'Duel');
-  const film = page.getByRole('region', { name: 'Orbital duel' });
+  const film = page.getByRole('region', { name: 'Fictional duel' });
+  const story = film.getByRole('status');
+  const balance = film.getByRole('meter', { name: 'Balance of the pull' });
   const slider = film.getByRole('slider', { name: 'Duel timeline' });
   await expect(slider).toHaveValue('0');
-  await expect(film.locator('.duel-names')).toContainText('react×svelte');
-  await expect(film.getByRole('status')).toBeEmpty();
+  await expect(film.locator('.encounter-title')).toContainText('react/react × sveltejs/svelte');
+  await expect(story).toContainText('Commits are gravity');
+  await expect(story).not.toContainText('wins');
+  await expect(balance).toHaveAttribute('aria-valuetext', /^react \d+%, svelte \d+%$/);
   await expect(page.locator('.pair-data')).toHaveCount(0);
   await slider.press('ArrowRight');
   await expect(slider).toHaveValue('1');
   await press(page, 'Fullscreen');
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   await slider.press('End');
-  await expect(film.getByRole('status')).toHaveText('Winnersvelte');
+  await expect(slider).toHaveValue('46');
+  await expect(story).toContainText('Winner');
+  await expect(story.getByRole('heading')).toHaveText('svelte wins');
+  // The bar, the text and the result tell the same story.
+  const part = 100 - Number(await balance.getAttribute('aria-valuenow'));
+  expect(part).toBeGreaterThan(50);
+  await expect(story).toContainText(`${part}% of the pull`);
+  await expect(balance).toContainText(`${part}%`);
   await slider.press('Home');
-  await expect(film.getByRole('status')).toBeEmpty();
+  await expect(story).not.toContainText('Winner');
   await press(page, 'Play duel');
   await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
   await press(page, 'Pause duel');
@@ -266,13 +279,13 @@ test('Duel uses the edited pair on a phone and does not give the first star prio
   await page.getByLabel('First repository').fill('sveltejs/svelte');
   await page.getByLabel('Second repository').fill('react/react');
   await press(page, 'Duel');
-  const film = page.locator('.orbital-duel');
-  await expect(film.locator('.duel-names')).toHaveText('svelte×react');
+  const film = page.getByRole('region', { name: 'Fictional duel' });
+  await expect(film.locator('.encounter-title')).toContainText('sveltejs/svelte × react/react');
   expect((await new AxeBuilder({ page }).include('.studio').analyze()).violations).toEqual([]);
   await page.getByLabel('Duel timeline').press('End');
-  await expect(film.locator('h2')).toHaveText('svelte');
+  await expect(film.getByRole('heading')).toHaveText('svelte wins');
   await press(page, 'Replay duel');
-  await expect(film.locator('h2')).toHaveCount(0);
+  await expect(film.getByRole('heading')).toHaveText('Commits are gravity');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });

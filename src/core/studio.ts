@@ -111,7 +111,10 @@ export function pairAt(a: Life, b: Life, progress: number) {
   };
   return [sample(a), sample(b)] as const;
 }
-export function outcome(a: StarState, b: StarState) {
+export type Outcome =
+  'Black hole merger' | 'Tidal disruption' | 'Kilonova' | 'Core collapse' | 'Stellar merger';
+
+export function outcome(a: StarState, b: StarState): Outcome {
   const holes = Number(a.remnant === 'black-hole') + Number(b.remnant === 'black-hole');
   if (holes === 2) return 'Black hole merger';
   if (holes) return 'Tidal disruption';
@@ -119,7 +122,6 @@ export function outcome(a: StarState, b: StarState) {
   return a.commits + b.commits >= threshold ? 'Core collapse' : 'Stellar merger';
 }
 
-export type Outcome = ReturnType<typeof outcome>;
 export const IMPACT = 8;
 export const FINISH = 18;
 
@@ -128,8 +130,7 @@ export const mergedDisc = (time: number) => smoothstep(IMPACT + 0.6, IMPACT + 4.
 
 /** One fictional history. Reapply the commit scale for a fresh star, keeping
  * the mass of an existing compact remnant when it takes in a companion. */
-export function collisionResult(a: StarState, b: StarState) {
-  const end = outcome(a, b);
+export function collisionResult(a: StarState, b: StarState, end: Outcome = outcome(a, b)) {
   const commits = a.commits + b.commits;
   const fuel = massFromCommits(commits);
   const remnant =
@@ -176,6 +177,19 @@ export const SEPARATION = 4.4;
 /** Second when a star passes closest to the hole that tears it apart. */
 export const TOUCH = 7;
 
+/** Where two bodies are, on both sides of their centre of mass. */
+export interface Motion {
+  angle: number;
+  separation: number;
+  /** The same, for matter that does not plunge. */
+  path: number;
+  /** Radians for each e-fold of the separation. */
+  winding: number;
+  plunge: number;
+  left: number;
+  right: number;
+}
+
 /** Seconds of orbit gone by. The last two before contact play in slow motion. */
 export function elapsed(time: number) {
   const slow = clamp((time - (TOUCH - 2)) / 2);
@@ -199,7 +213,7 @@ export function orbit(
   contact: number,
   aim = 0,
   period = Math.PI,
-) {
+): Motion {
   const t = clamp(collision, 0, IMPACT);
   const k = 1 - (clamp(contact, 0.4, 3.2) / SEPARATION) ** 1.5;
   const u = Math.min(1, elapsed(t) / elapsed(TOUCH));
@@ -217,7 +231,6 @@ export function orbit(
   return {
     angle,
     separation,
-    /** The same, for matter that does not plunge. */
     path,
     winding,
     plunge,
@@ -236,18 +249,23 @@ const FRANTIC = 12;
 /** Steps of the spiral for each second. */
 const FINE = 120;
 
+/** Never slower: the closer they are, the faster they turn, as Kepler says. */
+export function quicken(apart: number, push = 1) {
+  const extra = CALM * (SEPARATION / Math.max(apart, 0.05)) ** 1.5 * push - CALM;
+  return CALM + extra / (1 + Math.max(0, extra) / FRANTIC);
+}
+
 let known: { key: string; angles: Float64Array } | undefined;
 
-/** Never slower: the closer they are, the faster they turn, as Kepler says. */
+/** What the pair turns on top of its calm orbit. */
 function turned(key: string, apart: (t: number) => number): Float64Array {
   if (known?.key === key) return known.angles;
   const angles = new Float64Array(IMPACT * FINE + 1);
   for (let i = 1; i < angles.length; i++) {
     const t = (i - 0.5) / FINE;
-    const kepler = CALM * (SEPARATION / Math.max(apart(t), 0.05)) ** 1.5;
     // The film is short, so the fall starts with a push.
-    const speed = kepler * (1 + 1.3 * smoothstep(0, 3, t));
-    angles[i] = (angles[i - 1] ?? 0) + (speed - CALM) / (1 + (speed - CALM) / FRANTIC) / FINE;
+    const speed = quicken(apart(t), 1 + 1.3 * smoothstep(0, 3, t));
+    angles[i] = (angles[i - 1] ?? 0) + (speed - CALM) / FINE;
   }
   known = { key, angles };
   return angles;
@@ -264,7 +282,7 @@ export function inspiral(
   collision: number,
   contact: number,
   touch: number,
-) {
+): Motion {
   const t = clamp(collision, 0, IMPACT);
   const gone = (x: number) => (x / IMPACT) ** 1.35;
   const near = clamp(contact, 0.4, 3.2);
@@ -279,6 +297,8 @@ export function inspiral(
   return {
     angle: (seconds + t) * CALM + turn,
     separation,
+    path: separation,
+    winding: 1,
     plunge: smoothstep(IMPACT - 1, IMPACT, t),
     left: separation * share,
     right: -separation * (1 - share),

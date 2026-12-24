@@ -1,136 +1,124 @@
-.studio:has(.orbital-duel) > :is(header, .gpu) {
-  display: none;
-}
-.orbital-duel {
+/* A duel looks like a collision, with the balance of both pulls above the player. */
+.tug {
   outline: none;
 }
-.orbital-duel canvas {
-  position: absolute;
-  inset: 0;
+.tug .encounter-outcome {
   width: 100%;
-  height: 100%;
-}
-.duel-names,
-.duel-result {
-  position: absolute;
-  left: 5%;
-  width: 90%;
   text-align: center;
-  text-shadow:
-    0 2px 6px #000,
-    0 1px 18px #000;
-  pointer-events: none;
 }
-.duel-names {
-  top: max(22px, env(safe-area-inset-top));
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  justify-content: center;
-  font-weight: 550;
-  transition: opacity 0.45s;
+.tug .encounter-outcome p {
+  max-width: 62ch;
+  margin-inline: auto;
+  /* Two lines, or the picture would jump with each text. */
+  min-height: 2.8em;
+  line-height: 1.4;
+  text-wrap: balance;
 }
-.orbital-duel[data-awake="false"] .duel-names {
+.studio .tug:not([data-final]) .encounter-outcome h2 {
+  font-size: clamp(1.15rem, min(2.9vw, 3.6vh), 1.9rem);
+}
+/* Nothing to read in front of the impact. */
+.tug .encounter-outcome {
+  transition: opacity 0.25s;
+}
+.tug[data-hush] .encounter-outcome {
   opacity: 0;
 }
-.duel-names span {
-  position: relative;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 0 16px;
-}
-.duel-names span::before {
-  position: absolute;
-  content: "";
-  width: 6px;
-  height: 6px;
-  left: 1px;
-  top: calc(50% - 3px);
-  border-radius: 50%;
-  color: #8adbff;
-  box-shadow: 0 0 8px currentColor;
-  background: currentColor;
-}
-.duel-names span:last-child::before {
-  left: auto;
-  right: 1px;
-  color: #ffac59;
-}
-.duel-names i {
-  font-style: normal;
-  opacity: 0.6;
-}
-.duel-result {
-  bottom: 18%;
-  overflow-wrap: anywhere;
-}
-.studio .duel-result small {
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  font-size: 0.72rem;
-  color: white;
-}
-.studio .duel-result h2 {
-  font-weight: 570;
-  font-size: clamp(1.7rem, 4vw, 3rem);
-  letter-spacing: -0.03em;
-}
 @media (prefers-reduced-motion: no-preference) {
-  .duel-result:not(:empty) {
-    animation: arrive 0.85s backwards;
+  .beat {
+    animation: arrive 0.5s backwards;
   }
 }
-.orbital-duel time {
-  font-size: 0.8rem;
-  margin: 0 12px 0 4px;
-  min-width: 9em;
+.balance {
+  display: grid;
+  grid-template-columns: minmax(8.5em, auto) 1fr minmax(8.5em, auto);
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-bottom: 14px;
 }
-.studio .orbital-duel .cinema-bar > input {
-  appearance: none;
-  height: 40px;
+.balance span {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
   min-width: 0;
-  background:
-    linear-gradient(white, white) no-repeat left center,
-    linear-gradient(#fff5, #fff5) no-repeat left center;
-  margin-right: 12px;
+  color: #c1ccdc;
 }
-.orbital-duel .cinema-bar > input::-webkit-slider-thumb {
-  appearance: none;
-  background: white;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.balance span:first-child {
+  justify-content: flex-end;
 }
-.orbital-duel .cinema-bar > input::-moz-range-thumb {
-  background: white;
-  width: 8px;
-  height: 8px;
-  border: none;
-  border-radius: 50%;
+.balance b {
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-@media (max-width: 520px) {
-  .orbital-duel time {
-    display: none;
+.balance strong {
+  font-size: clamp(1.15rem, 2.4vw, 1.6rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.balance[data-leader="0"] span:first-child,
+.balance[data-leader="1"] span:last-child {
+  color: #fff;
+}
+.balance > div {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--second);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--second) 40%, transparent);
+}
+.balance i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-right: 3px solid #fff;
+  border-radius: 6px 0 0 6px;
+  background: var(--first);
+  box-shadow: 0 0 14px 1px #fffb;
+}
+/* Where neither has the advantage. */
+.balance > div::after {
+  content: "";
+  position: absolute;
+  inset: -5px auto -5px calc(50% - 1px);
+  width: 2px;
+  background: #fff9;
+}
+.studio .encounter-controls .expand {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  padding: 0;
+}
+.expand svg {
+  width: 18px;
+}
+@media (max-width: 640px) {
+  .balance {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
   }
-  .orbital-duel .cinema-bar {
-    left: 6px;
-    right: 6px;
+  .balance > div {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
-  .duel-names {
-    gap: 1px;
-    font-size: 0.86rem;
+  .balance span:first-child {
+    justify-content: flex-start;
+  }
+  .balance span:last-child {
+    justify-content: flex-end;
+  }
+  .tug .encounter-outcome p {
+    min-height: 4.2em;
   }
 }
-@media (max-height: 400px) {
-  .duel-result {
-    bottom: 20%;
+@media (max-height: 500px) {
+  .tug .encounter-outcome p {
+    min-height: 0;
   }
-  .duel-names {
-    top: 10px;
-  }
-  .studio .duel-result h2 {
-    margin: 0;
-    font-size: 1.55rem;
+  .balance {
+    margin-bottom: 6px;
   }
 }

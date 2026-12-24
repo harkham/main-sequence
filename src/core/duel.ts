@@ -1,183 +1,442 @@
+import { formatCount, plural } from './format.ts';
 import type { Life } from './life.ts';
 import { clamp, lerp, smoothstep } from './physics.ts';
+import {
+  FINISH,
+  IMPACT,
+  type Motion,
+  type Outcome,
+  outcome,
+  pairAt,
+  quicken,
+  SEPARATION,
+  TOUCH,
+  touchOf,
+} from './studio.ts';
 import { WEEK } from './types.ts';
 
-export const DUEL_END = 30;
-export const RELEASE = 25;
-export const REVEAL = 27.5;
-const STEPS = 60;
-const DECAY = 2 ** (-1 / 13);
-const TAU = 2 * Math.PI;
-type Side = 0 | 1;
+/**
+ * A duel is a collision with a story before it. For half a minute the last three years
+ * of both projects decide which star pulls harder. Then the film of the collision takes
+ * over, from the moment `FALL`, and the star that leads swallows the other.
+ */
+export const FALL = 28;
+export const DUEL_END = FALL + FINISH;
+/** The calendar runs out just before the impact, so the last week can still turn it around. */
+export const LAST_WEEK = FALL + 5.4;
+export const REVEAL = FALL + IMPACT + 0.7;
+
+/** A commit pulls half as much 13 weeks later. */
+const HALF_LIFE = 13;
+const DECAY = 2 ** (-1 / HALF_LIFE);
+const WEEKS = 154;
+/** A lead that does not last this long, or stays this thin, is not worth a headline. */
+const LASTING = 3;
+const THIN = 0.01;
+/** Seconds that a text stays, at least, and between two that nothing important calls for. */
+const READ = 2.4;
+const CALM = 4.4;
+
+export type Side = 0 | 1;
 type Pair = readonly [Life, Life];
+type Two<T> = readonly [T, T];
+const other = (side: Side): Side => (side ? 0 : 1);
+
+/** Weeks on GitHub start on Sundays. The epoch was a Thursday. */
 const SUNDAY = 3 * 86400;
 const toWeek = (seconds: number) => Math.floor((seconds - SUNDAY) / WEEK);
 
-/** Both stars experience the same Sundays. End before the unfinished week unless
- * a project is brand new. Skip trailing silence when both have stopped. */
+/**
+ * Both stars live through the same Sundays. The week in progress does not count, unless
+ * a project is brand new, nor does the silence after both have stopped.
+ */
 function calendar(pair: Pair) {
-  const starts = pair.map((l) => toWeek(l.history.startWeek));
+  const starts = pair.map(({ history }) => toWeek(history.startWeek));
   const last = Math.max(
     ...pair.map((l) => toWeek(l.history.startWeek) + l.tracks.commits.findLastIndex((c) => c > 0)),
   );
-  const complete = Math.min(...pair.map((l) => toWeek(l.history.fetchedAt))) - 1;
+  const complete = Math.min(...pair.map(({ history }) => toWeek(history.fetchedAt))) - 1;
   const end = Math.min(last, Math.max(complete, ...starts));
-  const start = Math.max(Math.min(...starts), end - 153);
-  return { start, end };
+  return { start: Math.max(Math.min(...starts), end - WEEKS + 1), end };
 }
 
-/** Older commits still pull at the start of the film. Even when a project
- * retires, let its influence decay through the other project's active weeks. */
-function forces(life: Life, start: number, end: number) {
-  const first = toWeek(life.history.startWeek);
-  const mass = new Float64Array(end - start + 1);
-  const activity = new Float64Array(mass.length);
-  const commits = life.tracks.commits;
-  let fuel = 0;
-  for (let week = first; week <= end; week++) {
-    const i = week - first;
-    fuel = fuel * DECAY + (commits[i] ?? 0);
-    if (week < start) continue;
-    mass[week - start] = Math.sqrt(fuel);
-    const pace =
-      0.43 * (commits[i] ?? 0) +
-      0.26 * (commits[i - 1] ?? 0) +
-      0.16 * (commits[i - 2] ?? 0) +
-      0.1 * (commits[i - 3] ?? 0) +
-      0.05 * (commits[i - 4] ?? 0);
-    activity[week - start] = Math.min(1.45, pace / 97);
+interface Camp {
+  name: string;
+  /** Commits of a week, before the film as well. */
+  commits(week: number): number;
+  releases: readonly { tag: string; week: number }[];
+  /** For each week of the film: commits so far, each with the weight it has left. */
+  pull: Float64Array;
+  /** 0 to 1: how busy the week is, next to the busiest one of the film. */
+  pace: Float64Array;
+}
+
+function campOf(life: Life, name: string, start: number, end: number): Camp {
+  const first = toWeek(life.history.startWeek) - start;
+  const commits = (week: number) => life.tracks.commits[week - first] ?? 0;
+  const pull = new Float64Array(end - start + 1);
+  const pace = new Float64Array(pull.length);
+  let sum = 0;
+  for (let week = Math.min(0, first); week < pull.length; week++) {
+    sum = sum * DECAY + commits(week);
+    if (week < 0) continue;
+    pull[week] = sum;
+    pace[week] = commits(week);
   }
-  return { mass, activity };
+  const busiest = Math.max(1, ...pace);
+  return {
+    name,
+    commits,
+    releases: life.history.releases.map(({ tag, week }) => ({ tag, week: week + first })),
+    pull,
+    pace: pace.map((n) => Math.sqrt(n / busiest)),
+  };
 }
 
-// Give the last few weeks time to play out, even in a three-year film.
-function weekAt(time: number, span: number) {
-  if (time < 15) return (span / 153) * ((112 * time) / 15);
-  if (time < 18) return (span / 153) * (112 + 6 * (time - 15));
-  if (time < 21) return (span / 153) * (130 + 5 * (time - 18));
-  return span * (1 - (8 / 153) * clamp((RELEASE - time) / 4));
-}
-function sample(values: Float64Array, index: number) {
-  const i = Math.floor(index);
-  const a = values[i] ?? 0;
-  return lerp(a, values[i + 1] ?? a, index - i);
+/** The part of the whole pull that belongs to the first star. */
+const shareOf = ([a, b]: Two<Camp>, week: number) => {
+  const [p, q] = [a.pull[week] ?? 0, b.pull[week] ?? 0];
+  return p + q > 0 ? p / (p + q) : 0.5;
+};
+
+interface Upset {
+  week: number;
+  side: Side;
 }
 
-/** Integrate angular velocity once. Scrubbing back over an upset must give
- * the same positions and flares as arriving there in real time. */
+/** Each time the lead changes hands for good, or at least for a while. */
+function upsetsOf(shares: Float64Array): Upset[] {
+  const upsets: Upset[] = [];
+  let leader: Side | undefined;
+  for (const [week, share] of shares.entries()) {
+    const side: Side = share > 0.5 ? 0 : 1;
+    if (share === 0.5 || side === leader) continue;
+    if (leader === undefined) {
+      leader = side;
+      continue;
+    }
+    const next = [...shares.subarray(week, week + LASTING)];
+    if (!next.every((s) => (side ? s < 0.5 : s > 0.5))) continue;
+    // The last week decides, however thin the lead.
+    const over = week + LASTING > shares.length;
+    if (!over && Math.max(...next.map((s) => Math.abs(s - 0.5))) < THIN) continue;
+    leader = side;
+    upsets.push({ week, side });
+  }
+  return upsets;
+}
+
+/** The second at which each week begins. It slows down when the lead changes, and at the end. */
+function clockOf(weeks: number, upsets: readonly Upset[]) {
+  const clock = new Float64Array(weeks);
+  for (let week = 1; week < weeks; week++) {
+    const slow = week > weeks - 6 || upsets.some((u) => week > u.week - 1 && week <= u.week + 3);
+    clock[week] = (clock[week - 1] ?? 0) + (slow ? 4 : 1);
+  }
+  const total = clock[weeks - 1] || 1;
+  return clock.map((at) => (at / total) * LAST_WEEK);
+}
+
+/** Where a moment falls in an array of increasing numbers. */
+function find(clock: Float64Array, time: number) {
+  let low = 0;
+  let high = clock.length - 1;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if ((clock[middle] ?? 0) <= time) low = middle;
+    else high = middle - 1;
+  }
+  const from = clock[low] ?? 0;
+  const to = clock[low + 1] ?? from;
+  return low + (to > from ? clamp((time - from) / (to - from)) : 0);
+}
+
+const sample = (values: Float64Array, at: number) => {
+  const i = Math.floor(at);
+  const from = values[i] ?? 0;
+  return lerp(from, values[i + 1] ?? from, at - i);
+};
+
+const MONTH = 4;
+/** Commits of the `weeks` that end with this one. Old statistics are spread, hence fractions. */
+const sumOf = (camp: Camp, week: number, weeks: number) => {
+  let sum = 0;
+  for (let i = 0; i < weeks; i++) sum += camp.commits(week - i);
+  return sum;
+};
+const versionOf = (tag: string) => /\d+\.[\w.-]+$/.exec(tag)?.[0] ?? tag;
+
+/** Why the pull of `side` grows against the other one, from what both did that month. */
+export function reason(camps: Two<Camp>, side: Side, week: number) {
+  const [mine, theirs] = [camps[side], camps[other(side)]];
+  const month = (camp: Camp) => Math.round(sumOf(camp, week, MONTH));
+  /** What four weeks were worth during the quarter before them. */
+  const usual = (camp: Camp) =>
+    Math.round((sumOf(camp, week - MONTH, HALF_LIFE) * MONTH) / HALF_LIFE);
+  const [now, before] = [month(mine), usual(mine)];
+  const [against, past] = [month(theirs), usual(theirs)];
+  if (against === 0)
+    return now === 0
+      ? 'Neither made a commit in 4 weeks. Only their past still pulls.'
+      : past === 0
+        ? `${theirs.name} has been silent for months. ${mine.name} made ${plural(now, 'commit')} in 4 weeks.`
+        : `${theirs.name} made no commit in 4 weeks, so its pull fades. ${mine.name} made ${formatCount(now)}.`;
+  const surge = now / Math.max(1, before);
+  const slump = against / Math.max(1, past);
+  if (surge >= 1.2 && surge * slump >= 1) {
+    const release = mine.releases.findLast((r) => r.week <= week + 1 && r.week >= week - MONTH);
+    const around = release ? ` around the release of ${versionOf(release.tag)}` : '';
+    return `${plural(now, 'commit')} in 4 weeks${around}, up from ${formatCount(before)}. ${theirs.name} made ${formatCount(against)}.`;
+  }
+  if (slump <= 0.8)
+    return `${theirs.name} slows down: ${plural(against, 'commit')} in 4 weeks, down from ${formatCount(past)}. ${mine.name} made ${formatCount(now)}.`;
+  if (now === 0)
+    return `The old commits of ${theirs.name} weigh less every week, and it only made ${formatCount(against)} new ones.`;
+  if (now > 1.15 * against)
+    return `${mine.name} keeps a faster pace: ${plural(now, 'commit')} in 4 weeks, against ${formatCount(against)} for ${theirs.name}.`;
+  return `A steady pace on both sides: ${plural(now, 'commit')} in 4 weeks for ${mine.name}, ${formatCount(against)} for ${theirs.name}.`;
+}
+
+export interface Beat {
+  /** Second of the film. */
+  at: number;
+  /** Who it is about. */
+  side: Side | null;
+  title: string;
+  text: string;
+}
+
+/** The live commentary: every change of leader, and what happens in between. */
+function storyOf(
+  camps: Two<Camp>,
+  shares: Float64Array,
+  upsets: readonly Upset[],
+  clock: Float64Array,
+  end: Outcome,
+): Beat[] {
+  const last = shares.length - 1;
+  const share = (week: number) => shares[week] ?? 0.5;
+  const leader = (week: number): Side => (share(week) >= 0.5 ? 0 : 1);
+  const margin = (week: number) => Math.abs(share(week) - 0.5);
+  const name = (side: Side) => camps[side].name;
+
+  const rule: Beat = {
+    at: 0,
+    side: null,
+    title: 'Commits are gravity',
+    text: 'Each one adds to the pull of its star, and weighs half as much 13 weeks later.',
+  };
+  const beats = [rule];
+  let said = 0;
+  for (let week = 1; week < last; week++) {
+    const at = clock[week] ?? 0;
+    const upset = upsets.find((u) => u.week === week);
+    if (upset) {
+      const { side } = upset;
+      beats.push({
+        at,
+        side,
+        title: `${name(side)} takes the lead`,
+        text: reason(camps, side, week),
+      });
+      said = week;
+      continue;
+    }
+    const next = upsets.find((u) => u.week > week);
+    const free = (next ? (clock[next.week] ?? 0) : LAST_WEEK) - at;
+    const since = at - (beats.at(-1)?.at ?? 0);
+    if (since < CALM || free < READ) continue;
+    const ahead = leader(week);
+    if (beats.length === 1) {
+      const quarter = (side: Side) => Math.round(sumOf(camps[side], week, HALF_LIFE));
+      const behind = other(ahead);
+      const [more, less] = [formatCount(quarter(ahead)), formatCount(quarter(behind))];
+      const text =
+        quarter(ahead) >= quarter(behind)
+          ? `${more} commits in the last 13 weeks, against ${less} for ${name(behind)}.`
+          : `Its busy past still counts. But over the last 13 weeks, ${name(behind)} made ${less} commits, and ${name(ahead)} ${more}.`;
+      beats.push({ at, side: ahead, title: `${name(ahead)} pulls harder`, text });
+      said = week;
+      continue;
+    }
+    const gain = margin(week) - margin(said);
+    // Nothing new: leave the stars alone for a while.
+    if (Math.abs(gain) < 0.02 && since < 2 * CALM) continue;
+    const side = gain <= -0.02 ? other(ahead) : ahead;
+    const does = gain <= -0.02 ? 'closes in' : gain >= 0.02 ? 'pulls away' : 'holds on';
+    beats.push({ at, side, title: `${name(side)} ${does}`, text: reason(camps, side, week) });
+    said = week;
+  }
+
+  const even = share(last) === 0.5;
+  const winner = leader(last);
+  const [won, lost] = [name(winner), name(other(winner))];
+  const side = even ? null : winner;
+  const part = `${percentages(share(last))[winner]}% of the pull`;
+  const upset = !even && upsets.find((u) => u.week === last);
+  beats.push(
+    {
+      at: LAST_WEEK + 0.2,
+      side,
+      title: upset ? `${won} takes the lead in the last week` : 'No way back',
+      text: even
+        ? 'The calendar is over, and both stars pull just as hard.'
+        : upset
+          ? reason(camps, winner, last)
+          : `The calendar is over, and ${won} holds ${part}.`,
+    },
+    {
+      at: REVEAL,
+      side,
+      title: even ? 'A draw' : `${won} wins`,
+      text: even
+        ? 'Not one commit apart. They become a single star.'
+        : `${ENDINGS[end](won, lost)} It ends with ${part}.`,
+    },
+  );
+  return beats;
+}
+
+const ENDINGS: Record<Outcome, (won: string, lost: string) => string> = {
+  'Stellar merger': (won, lost) => `${lost} feeds a larger star, and ${won} gives it its name.`,
+  'Core collapse': (won, lost) => `${won} swallowed ${lost}, and collapsed under so much mass.`,
+  Kilonova: (won, lost) => `${won} swallowed ${lost} in a flash of gold and platinum.`,
+  'Tidal disruption': (won, lost) => `${won} tore ${lost} apart, and feeds on what is left.`,
+  'Black hole merger': (won, lost) => `The horizon of ${won} closed over ${lost}.`,
+};
+
+/** Two whole numbers that always add up to 100. */
+export function percentages(share: number): Two<number> {
+  const first = Math.round(share * 100);
+  return [first, 100 - first];
+}
+
+/** Steps of the orbit for each second. */
+const FINE = 60;
+/** Radians for each time the distance is divided by e, for the gas that spirals in. */
+const WINDING = 5.2;
+
+/** A hole always tears a star that loses. A star that wins swallows the hole, and collapses. */
+function endOf(pair: Pair, winner: Side | null): Outcome {
+  const states = pairAt(...pair, 1);
+  const end = outcome(...states);
+  if (end !== 'Tidal disruption' || winner === null) return end;
+  return states[winner].remnant === 'black-hole' ? end : 'Core collapse';
+}
+
 export function planDuel(pair: Pair) {
-  const { start, end } = calendar(pair);
-  const span = end - start;
-  const sides = [forces(pair[0], start, end), forces(pair[1], start, end)] as const;
-  const lead = (sides[0].mass[span] ?? 0) - (sides[1].mass[span] ?? 0);
-  const winner: Side | null = lead === 0 ? null : lead > 0 ? 0 : 1;
-  const count = RELEASE * STEPS + 1;
-  const angles = new Float64Array(count);
-  const orbits = new Float64Array(count);
-  const shifts = new Float64Array(count);
-  const heat = (side: Side, t: number) =>
-    sample(sides[side].activity, weekAt(Math.max(0, t), span));
-  const pulse = (side: Side, t: number) =>
-    0.52 * heat(side, t) + 0.3 * heat(side, t - 0.13) + 0.18 * heat(side, t - 0.26);
-  let angle = 0,
-    shift = 0;
-  for (let i = 0; i < count; i++) {
-    const t = i / STEPS;
-    const week = weekAt(t, span);
-    const a = sample(sides[0].mass, week),
-      b = sample(sides[1].mass, week);
-    const pull = (pulse(0, t) + pulse(1, t)) * 0.5;
-    const energy = smoothstep(17, 24.8, t);
-    const r = 0.758 - 0.087 * pull + 0.026 * Math.sin(t * 1.14) - 0.225 * energy;
-    const speed =
-      0.87 *
-      (0.74 / r) ** 1.5 *
-      (1 + 0.09 * pull + 0.38 * energy) *
-      (1 - 0.7 * smoothstep(23.8, 25, t));
-    if (i) angle += speed / STEPS;
-    // Keep even the lighter star visible when one repository dwarfs the other.
-    shift = lerp(shift, clamp((a - b) / (a + b || 1), -0.32, 0.32), 0.083);
-    angles[i] = angle;
-    orbits[i] = r;
-    shifts[i] = shift;
-  }
-  // Release the runner-up along the tangent, clear of the winning star.
-  const aim = 1.3 - (winner === 0 ? Math.PI : 0) - angle;
-  const turn = aim - TAU * Math.round(aim / TAU);
-  return { start, span, angles, orbits, shifts, turn, pulse, winner };
+  const repos = pair.map(({ history }) => history.repo);
+  const short = repos.map((repo) => repo.split('/')[1] ?? repo);
+  const names = short[0] === short[1] ? repos : short;
+  const { start, end: finish } = calendar(pair);
+  const camps: Two<Camp> = [
+    campOf(pair[0], names[0] ?? '', start, finish),
+    campOf(pair[1], names[1] ?? '', start, finish),
+  ];
+  const shares = Float64Array.from({ length: finish - start + 1 }, (_, i) => shareOf(camps, i));
+  const upsets = upsetsOf(shares);
+  const clock = clockOf(shares.length, upsets);
+  const final = shares.at(-1) ?? 0.5;
+  const winner: Side | null = final === 0.5 ? null : final > 0.5 ? 0 : 1;
+  const end = endOf(pair, winner);
+  return {
+    names: [camps[0].name, camps[1].name] as const,
+    start,
+    camps,
+    shares,
+    clock,
+    upsets: upsets.map(({ week, side }) => ({ at: clock[week] ?? 0, side })),
+    beats: storyOf(camps, shares, upsets, clock, end),
+    winner,
+    end,
+  };
 }
 
 export type Duel = ReturnType<typeof planDuel>;
-export type Body = readonly [x: number, y: number, z: number, radius: number];
 
+/** The live balance eases from one week to the next, as a mass that has to move. */
+function shareAt({ shares, clock }: Duel, time: number) {
+  let sum = 0;
+  for (let i = 0; i < 5; i++) sum += sample(shares, find(clock, clamp(time - 0.1 * i, 0, time)));
+  return sum / 5;
+}
+
+/** What the two stars do at a moment of the film. The lead goes from -1 to 1, the first star's. */
 export function duelAt(duel: Duel, seconds: number) {
   const time = clamp(seconds, 0, DUEL_END);
-  const { winner } = duel;
-  const u = Math.min(time, RELEASE);
-  const after = time - RELEASE;
-  const settle = smoothstep(0.03, 1.88, after);
-  const charge = smoothstep(19, 24.9, u);
-  const phase =
-    sample(duel.angles, u * STEPS) +
-    duel.turn * smoothstep(0, 24, u) +
-    (winner === null ? Math.max(after, 0) * 0.62 : 0);
-  const orbit = sample(duel.orbits, u * STEPS);
-  const tilt = lerp(
-    0.46 + 0.19 * Math.sin(0.48 * u + 0.28) + 0.057 * Math.cos(u * 0.97),
-    0.72,
-    charge,
-  );
-  const roll = lerp(0.24 + 0.19 * Math.sin(0.35 * u) - 0.062 * Math.cos(0.66 * u), 0.095, charge);
-  const heat = (j: Side) => duel.pulse(j, u) * (1 - smoothstep(-0.32, 0.82, after));
-  const pulse: [number, number] = [heat(0), heat(1)];
-  const radius =
-    0.272 - 0.045 * charge + 0.008 * Math.sin(u * 1.25) + 0.017 * (pulse[0] + pulse[1] - 0.7);
-  const flash = smoothstep(-0.21, 0.07, after) * (1 - smoothstep(0.07, 0.84, after));
-  const shift = sample(duel.shifts, u * STEPS) * 0.74;
-  const body = (j: Side): Body => {
-    const a = phase + (1 - j) * Math.PI;
-    const grav = (j === 0 ? 1 : -1) * shift;
-    const distance = orbit * (1 - grav);
-    const dx = distance * Math.cos(a),
-      dy = distance * Math.sin(a) * tilt;
-    const z = distance * Math.sin(a) * Math.sqrt(1 - tilt * tilt);
-    const x = dx * Math.cos(roll) - dy * Math.sin(roll),
-      y = dx * Math.sin(roll) + dy * Math.cos(roll);
-    const r = radius * (1 + 0.037 * pulse[j] + 0.44 * grav);
-    if (after <= 0 || winner === null) return [x, y, z, r];
-    if (j === winner) {
-      const coast = after * Math.exp(-after * 3);
-      pulse[j] += 0.46 * settle + 0.84 * flash;
-      return [
-        x * (1 - settle) - 0.38 * coast,
-        lerp(y, 0.085, settle) + 0.16 * coast,
-        z * (1 - settle),
-        lerp(r, 0.374, settle) + 0.053 * flash,
-      ];
-    }
-    const leap = after * (0.55 + after * 1.48);
-    return [
-      x + leap,
-      y + 0.22 * leap - 0.12 * after,
-      z - 1.4 * after,
-      r * (1 - smoothstep(0.43, 1.71, after)),
-    ];
-  };
+  const week = find(duel.clock, Math.min(time, LAST_WEEK));
+  const share = shareAt(duel, time);
+  const calm = 1 - smoothstep(LAST_WEEK, FALL + TOUCH, time);
+  const heat = duel.camps.map(({ pace }) => {
+    // Gas takes a moment to flare up, and longer to cool down.
+    let light = 0;
+    for (let i = 0; i < 6; i++)
+      light = Math.max(
+        light,
+        sample(pace, find(duel.clock, clamp(time - 0.12 * i, 0, LAST_WEEK))) * (1 - i / 6),
+      );
+    return light * calm;
+  });
+  const upset = duel.upsets.findLast(({ at }) => at <= time);
   return {
     time,
-    after,
-    phase,
-    orbit,
-    tilt,
-    roll,
-    shift,
-    flash,
-    pulse,
-    zoom: 1 + 0.036 * Math.sin(0.47 * u) + 0.08 * charge - 0.038 * flash,
-    stars: [body(0), body(1)] as const,
-    wave: after > 0 ? (winner ?? 0.5) : 0.5,
-    date: SUNDAY + WEEK * (duel.start + Math.floor(weekAt(u, duel.span))),
+    /** Seconds of the film of the collision. Negative as long as they only circle. */
+    film: time - FALL,
+    share,
+    percent: percentages(share),
+    lead: 2 * share - 1,
+    heat: [heat[0] ?? 0, heat[1] ?? 0] as const,
+    upset: upset ? { side: upset.side, age: time - upset.at } : null,
+    beat: duel.beats.findLast(({ at }) => at <= time) as Beat,
+    date: SUNDAY + WEEK * (duel.start + Math.floor(week)),
+    over: time >= REVEAL,
   };
 }
 
 export type DuelFrame = ReturnType<typeof duelAt>;
+
+/** How much a star swells while it leads. */
+export const growth = (lead: number) => lerp(0.6, 1.4, 0.5 + 0.5 * soften(lead));
+/** A crushing lead should not hide the other star, nor a slight one go unseen. */
+const soften = (lead: number) => Math.tanh(4 * lead);
+
+/**
+ * One spiral from the first second to the impact, closer and faster without a pause.
+ * The star that leads stays near the middle, and the other has to circle around it.
+ *
+ * `contact` is the distance at which they touch, and `aim` the angle to show then.
+ * The times are those of the collision: negative before the fall.
+ */
+export function duelOrbit(duel: Duel, contact: number, aim: number) {
+  const tidal = duel.end === 'Tidal disruption';
+  const touch = tidal ? TOUCH : touchOf(duel.end);
+  const whole = FALL + (tidal ? TOUCH + 0.9 : IMPACT);
+  const near = clamp(contact, 0.4, 3.4);
+  const far = SEPARATION * 1.12;
+  const gone = (time: number) => (clamp(time, 0, whole) / whole) ** 1.35;
+  const power = Math.log(near / far) / Math.log(1 - gone(FALL + touch));
+  const path = (time: number) =>
+    tidal ? Math.max(near, far * (1 - gone(time)) ** power) : far * (1 - gone(time)) ** power;
+  const angles = new Float64Array((FALL + IMPACT) * FINE + 1);
+  for (let i = 1; i < angles.length; i++) {
+    const t = (i - 0.5) / FINE;
+    const flies = tidal ? 1 - 0.9 * smoothstep(FALL + TOUCH, FALL + IMPACT, t) : 1;
+    angles[i] = (angles[i - 1] ?? 0) + (quicken(path(t), 1.75) * flies) / FINE;
+  }
+  const shift = aim - sample(angles, (FALL + touch) * FINE);
+  return (film: number): Motion => {
+    const time = clamp(film + FALL, 0, FALL + IMPACT);
+    const plunge = smoothstep(tidal ? TOUCH : IMPACT - 1, IMPACT, film);
+    const separation = path(time) * (tidal ? 1 - plunge : 1);
+    const share = 0.5 - 0.36 * soften(2 * shareAt(duel, time) - 1);
+    return {
+      angle: shift + sample(angles, time * FINE),
+      separation,
+      path: path(time),
+      winding: WINDING,
+      plunge,
+      left: separation * share,
+      right: -separation * (1 - share),
+    };
+  };
+}

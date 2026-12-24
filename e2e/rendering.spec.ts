@@ -289,7 +289,7 @@ for (const [first, second, ending] of [
   });
 }
 
-test('draws the duel and its final star on the shared renderer', async ({ page }) => {
+test('draws the duel, its impact and the star that is left', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
@@ -304,11 +304,11 @@ test('draws the duel and its final star on the shared renderer', async ({ page }
   const bar = page.getByRole('slider', { name: 'Duel timeline' });
   await expect(bar).toBeVisible({ timeout: 15000 });
   await page.addStyleTag({
-    content: '.duel-names, .cinema-bar, .duel-result { opacity:0!important }',
+    content: '.studio > *, main { opacity: 0 !important }',
   });
   await expect(page.locator('canvas:visible')).toHaveCount(1);
-  for (const key of ['Home', 'End']) {
-    await bar.press(key);
+  for (const time of ['1', '20', '36.4', '46']) {
+    await bar.fill(time);
     await page.waitForTimeout(650);
     const { mean, brightest } = await measure(page);
     expect(mean).toBeGreaterThan(8);

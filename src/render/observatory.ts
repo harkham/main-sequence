@@ -14,6 +14,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { podium, portraitSize, RINGS, standAt } from '../core/carousel.ts';
+import { type DuelFrame, duelOrbit, FALL, growth } from '../core/duel.ts';
 import type { StarState } from '../core/life.ts';
 import { clamp, lerp, smoothstep } from '../core/physics.ts';
 import { hash, random } from '../core/random.ts';
@@ -23,6 +24,7 @@ import {
   envelope,
   IMPACT,
   inspiral,
+  type Motion,
   mergedDisc,
   type Outcome,
   orbit,
@@ -45,6 +47,7 @@ import { displayRadius, holeRadius, type Rgb, swarmAround } from './direction.ts
 import { Lens } from './lens.ts';
 import { NOISE_GLSL } from './noise.ts';
 import { Pulsar } from './pulsar.ts';
+import { Siphon } from './siphon.ts';
 import { SKY_GAIN } from './sky.ts';
 import { StarBody, starColors } from './star.ts';
 import { type Lean, Swarm } from './swarm.ts';
@@ -57,6 +60,13 @@ function extent(state: StarState) {
   return state.remnant === 'black-hole'
     ? horizon(state) * 2.6
     : clamp(displayRadius(state) * 0.74, 0.19, 1.14);
+}
+
+interface Size {
+  /** Radius of what the eye sees, with the inner disc of a hole. */
+  extent: number;
+  /** What a duel makes of its usual size. */
+  grown: number;
 }
 
 /** A point of the orbital plane. The camera never sees it from below. */
@@ -188,11 +198,14 @@ export class Observatory {
   readonly #wave: Wave;
   readonly #spray = new Spray();
   readonly #arms: Arms;
+  readonly #siphon: Siphon;
   readonly #pulsar = new Pulsar();
   readonly shock = new ShockLens();
   readonly #first = new Vector3();
   readonly #second = new Vector3();
   readonly #offset = new Vector3();
+  /** The path of the last duel, which takes a while to compute. */
+  #course?: { key: object; at: (film: number) => Motion };
   /** Shaders compile when they are first drawn. Do it before the explosion needs them. */
   #cold = true;
 
@@ -207,6 +220,7 @@ export class Observatory {
     this.#fireball = new Fireball(noise, small ? 44 : 64);
     this.#wave = new Wave(noise);
     this.#arms = new Arms(noise, this.#spray);
+    this.#siphon = new Siphon(noise);
     // Jets leave along the axis of the orbit, or nearly.
     this.#pulsar.tilt = 0.11;
     this.group.add(
@@ -220,6 +234,7 @@ export class Observatory {
       this.#wave.mesh,
       this.#spray.points,
       this.#arms.mesh,
+      this.#siphon.mesh,
       this.#pulsar.group,
     );
   }
@@ -254,6 +269,7 @@ export class Observatory {
       this.#wave.mesh,
       this.#spray.points,
       this.#arms.mesh,
+      this.#siphon.mesh,
       this.#pulsar.group,
     ])
       item.visible = false;
@@ -315,9 +331,14 @@ export class Observatory {
       seconds,
       collision,
       repos,
+      duel,
     } = view;
-    const time = collision ?? 0;
-    const { end, body } = collisionResult(a, b);
+    const frame = duel?.frame;
+    /** Seconds since the fall began. A duel starts long before it. */
+    const film = frame ? frame.film : (collision ?? 0);
+    const time = Math.max(0, film);
+    const calm = collision === null;
+    const { end, body } = collisionResult(a, b, duel?.plan.end);
     const age = time - IMPACT;
     const after = Math.max(0, age);
     const gravity = end === 'Black hole merger';
@@ -326,20 +347,32 @@ export class Observatory {
     const core = end === 'Core collapse';
     /** The first body is the hole, when only one of them is. */
     const leads = a.remnant === 'black-hole';
+    const hunted = leads !== (b.remnant === 'black-hole');
     const seed = hash(repos.join('')) % 100;
     const clock = seconds + time;
 
     // A slow turn around the pair, low over the orbit when they meet.
     const yaw = (t: number) => 0.34 * Math.sin(0.3 * t) + 0.035 * Math.max(0, t - IMPACT);
-    const contact = extent(a) + extent(b);
+    const sizes = this.#sizes(a, b, frame);
     // A torn star passes in front, where its stream shows best.
     const aim = yaw(TOUCH) - 2.35 - (leads ? Math.PI : 0);
-    const torn = tidal
-      ? orbit(a.mass, b.mass, seconds, time, contact, aim, 2 * Math.PI)
-      : undefined;
     const touch = touchOf(end);
-    const at = (t: number) => inspiral(a.mass, b.mass, seconds + Math.min(0, t), t, contact, touch);
-    const now = torn ?? at(time);
+    let at: (t: number) => Motion;
+    if (duel) {
+      if (this.#course?.key !== duel.plan) {
+        const lead = 2 * (duel.plan.shares.at(-1) ?? 0.5) - 1;
+        const last = this.#sizes(a, b, { lead });
+        const contact = last[0].extent + last[1].extent;
+        this.#course = { key: duel.plan, at: duelOrbit(duel.plan, contact, aim) };
+      }
+      at = this.#course.at;
+    } else {
+      const contact = extent(a) + extent(b);
+      at = tidal
+        ? (t) => orbit(a.mass, b.mass, seconds, t, contact, aim, 2 * Math.PI)
+        : (t) => inspiral(a.mass, b.mass, seconds + Math.min(0, t), t, contact, touch);
+    }
+    const now = at(film);
     const { angle, separation, plunge } = now;
 
     const inwards = smoothstep(0, 6.8, time);
@@ -349,17 +382,25 @@ export class Observatory {
     const near = gravity ? 10.6 : kilo ? 5.4 : tidal ? 9.6 : 9.4;
     const far = gravity ? 10.6 : tidal ? 11.6 : 17.8;
     const narrow = Math.max(1, tall * 0.83);
-    const range =
-      collision === null
-        ? wide * tall
-        : lerp(lerp(wide * tall, near * narrow, inwards), far * narrow, retreat);
-    const rest = tidal || gravity ? 0.34 : ABOVE;
+    // A duel is seen from closer: the stars are all there is to watch for half a minute.
+    const start = wide * tall * (frame ? lerp(0.93, 1, smoothstep(0.72, 1.1, h / w)) : 1);
+    const range = calm
+      ? wide * tall
+      : lerp(lerp(start, near * narrow, inwards), far * narrow, retreat);
+    const rest = tidal || gravity ? 0.34 : frame ? 0.4 : ABOVE;
     const low = gravity ? 0.17 : tidal ? 0.5 : 0.36;
     const last = gravity ? 0.26 : tidal ? 0.24 : 0.2;
-    const above = lerp(lerp(rest, low, inwards), last, retreat);
-    const shift =
-      h > w ? 0.045 : collision === null ? 0.09 : lerp(0.09, 0.1, smoothstep(0, 1.3, time));
-    this.#aim(w, h, collision === null ? 0 : yaw(time), above, range, shift);
+    const sway = frame && !reduced ? 0.09 * Math.sin(0.21 * film) * (1 - inwards) : 0;
+    const above = lerp(lerp(rest, low, inwards), last, retreat) + sway;
+    // The words of a duel take more room below the stars.
+    const shift = frame
+      ? 0.125
+      : h > w
+        ? 0.045
+        : calm
+          ? 0.09
+          : lerp(0.09, 0.1, smoothstep(0, 1.3, time));
+    this.#aim(w, h, calm ? 0 : yaw(reduced && frame ? time : film), above, range, shift);
 
     const peak = smoothstep(-0.4, 0, age) * Math.exp(-after * 4.2);
     this.flash = reduced ? 0 : peak * (gravity ? 0.2 : tidal ? 0.7 : core ? 1.2 : kilo ? 0.7 : 0.9);
@@ -374,43 +415,83 @@ export class Observatory {
     const second = place(now.right, angle, this.#second);
     const side = (position: Vector3) => this.#offset.copy(position).project(this.camera).x;
     view.orbit = { separation, sides: [side(first), side(second)] };
-    if (gravity) this.#merge(a, b, body, time, clock, separation, plunge);
-    else if (torn)
+    if (gravity) this.#merge(a, b, body, sizes, time, clock, separation, plunge);
+    else if (tidal || (hunted && age < 0))
       this.#tear(
         leads ? a : b,
         leads ? b : a,
         body,
+        leads ? sizes : [sizes[1], sizes[0]],
         time,
         clock,
-        torn,
+        now,
         leads,
         repos[leads ? 1 : 0],
+        frame && {
+          pour:
+            Math.max(0, (leads ? 1 : -1) * frame.lead) * smoothstep(-FALL + 0.5, -FALL + 3, film),
+          heat: frame.heat[leads ? 0 : 1],
+          eaten: !tidal,
+        },
       );
-    else if (age < 0) this.#touch(a, b, time, clock, now, touch, peak, repos);
+    else if (age < 0) this.#touch(a, b, sizes, time, clock, now, touch, peak, repos, frame?.heat);
     else this.#explode(end, body, age, clock, h, seed, yaw(time), angle);
 
-    this.#crowd([a, b], body, view.stars, collision, clock);
-    if (collision === null) {
+    // The rings would only hide what the stars do to each other. They leave early in a duel.
+    this.#crowd(
+      [a, b],
+      sizes,
+      body,
+      view.stars,
+      frame ? Math.max(film + FALL - 1.5, 0) : time,
+      age,
+      clock,
+    );
+    if (frame && !hunted && !gravity && age < 0) this.#drain([a, b], sizes, frame, now, clock);
+    if (frame?.upset && film < 0) {
+      const { side, age: since } = frame.upset;
+      const [, tint] = starColors(side ? b : a);
+      const light = (side ? b : a).remnant === 'black-hole' ? ([1, 0.6, 0.3] as const) : tint;
+      this.#wave.update(
+        sizes[side].extent * (1 + 2.4 * since ** 0.8),
+        1.5 * smoothstep(0, 0.15, since) * Math.exp(-since * 1.7),
+        seed + side,
+        light,
+      );
+      this.#wave.mesh.position.copy(side ? second : first);
+    }
+    if (calm || frame) {
+      const depths = [first, second].map((position) => this.camera.position.distanceTo(position));
       for (const [index, position] of [first, second].entries()) {
-        const distance = this.camera.position.distanceTo(position);
+        const distance = depths[index] ?? 1;
         const p = this.#offset.copy(position).project(this.camera);
-        const size = (extent(index ? b : a) * h * 1.64) / distance;
-        view.place(index, clamp(((1 + p.x) * w) / 2, 50, w - 50), ((1 - p.y) * h) / 2 + size + 9);
+        const size = (sizes[index ? 1 : 0].extent * h * 1.64) / distance;
+        const x = clamp(((1 + p.x) * w) / 2, 50, w - 50);
+        const y = ((1 - p.y) * h) / 2;
+        if (calm) view.place(index, x, y + size + 9, 1);
+        else {
+          // Under the star in front, over the one behind: no name lands on the other star.
+          const near = clamp(((depths[1 - index] ?? 1) - distance) / 1.1, -1, 1);
+          const gap = near > 0 ? near * (size + 9) : near * (size + 9) - 26;
+          view.place(index, x, y + gap, smoothstep(0.3, 0.75, Math.abs(near)));
+        }
       }
-    } else {
-      if (!gravity && !tidal) {
+    }
+    if (!calm) {
+      if (!gravity && !tidal && !(hunted && age < 0)) {
         const [, warm, hot] = starColors(a.temperature > b.temperature ? a : b);
-        this.#remember(at, time, touch, extent(a), extent(b));
+        this.#remember(at, film, touch, sizes[0].extent, sizes[1].extent, duel ? 0.3 : 0);
         const cold: Rgb = kilo ? [0.32, 0.36, 1.3] : [1.1, 0.42, 0.14];
+        const rise = duel ? 1 : smoothstep(0.8, 3, time);
         this.#arms.update(
-          time,
-          (kilo ? 1.1 : 0.8) * smoothstep(0.8, 3, time) * Math.exp(-after * 1.5),
+          film,
+          (kilo ? 1.1 : 0.8) * rise * Math.exp(-after * 1.5),
           starColors(a)[1],
           starColors(b)[1],
           cold,
         );
         this.#spray.update(
-          smoothstep(0.8, 3, time) * Math.exp(-after * 0.6) * (kilo ? 1.5 : 1),
+          rise * Math.exp(-after * 0.6) * (kilo ? 1.5 : 1),
           (17 * ratio * h) / 700,
           between(warm, hot),
           cold,
@@ -430,21 +511,64 @@ export class Observatory {
     if (this.#cold) this.#warm(seed);
   }
 
+  /** In a duel, the star that leads swells, and the other one shrinks. */
+  #sizes(a: StarState, b: StarState, duel?: Pick<DuelFrame, 'lead'>): readonly [Size, Size] {
+    const own = [extent(a), extent(b)] as const;
+    if (!duel)
+      return [
+        { extent: own[0], grown: 1 },
+        { extent: own[1], grown: 1 },
+      ];
+    // Burning stars start nearly even: how large they look must tell who pulls harder.
+    const even = a.remnant || b.remnant ? 0 : 0.88;
+    const middle = Math.sqrt(own[0] * own[1]);
+    const size = (mine: number, lead: number): Size => {
+      const grown = growth(lead);
+      return { extent: mine * (middle / mine) ** even * grown, grown };
+    };
+    return [size(own[0], duel.lead), size(own[1], -duel.lead)];
+  }
+
+  /** The star that leads pulls gas off the other one. */
+  #drain(
+    pair: readonly [StarState, StarState],
+    sizes: readonly [Size, Size],
+    { lead, film }: DuelFrame,
+    { angle, separation }: Motion,
+    clock: number,
+  ) {
+    const taker = lead >= 0 ? 0 : 1;
+    const giver = taker ? 0 : 1;
+    const opening = smoothstep(-FALL + 0.5, -FALL + 3, film);
+    this.#siphon.update({
+      at: taker ? this.#second : this.#first,
+      size: sizes[taker].extent,
+      angle: angle + (taker ? 0 : Math.PI),
+      distance: separation,
+      radius: sizes[giver].extent,
+      gain: 2 * smoothstep(0.01, 0.22, Math.abs(lead)) * opening * (1 - smoothstep(4.4, 5.6, film)),
+      time: clock,
+      colors: starColors(pair[giver]),
+      glow: starColors(pair[taker])[2],
+    });
+  }
+
   /**
    * GitHub stars leave one ring after the other before the encounter, and gather
    * again around the star that is left, if there is one.
    */
   #crowd(
     pair: readonly [StarState, StarState],
+    sizes: readonly [Size, Size],
     body: StarState,
     stars: readonly [number, number],
-    collision: number | null,
+    time: number,
+    after: number,
     clock: number,
   ) {
-    const time = collision ?? 0;
     for (const i of [0, 1] as const) {
       const swarm = this.#swarms[i];
-      const { radius, left } = swarmAround(pair[i], extent(pair[i]));
+      const { radius, left } = swarmAround(pair[i], sizes[i].extent);
       swarm.group.position.copy(i ? this.#second : this.#first);
       swarm.update({
         stars: stars[i],
@@ -457,7 +581,7 @@ export class Observatory {
         clock,
       });
     }
-    const age = time - IMPACT - 4.5;
+    const age = after - 4.5;
     if (age < -1 || scattered(body.remnant)) return;
     const [swarm] = this.#swarms;
     swarm.group.position.set(0, 0, 0);
@@ -474,22 +598,23 @@ export class Observatory {
   #touch(
     a: StarState,
     b: StarState,
+    sizes: readonly [Size, Size],
     time: number,
     clock: number,
-    { angle, separation, left }: ReturnType<typeof inspiral>,
+    { angle, separation, left }: Motion,
     touch: number,
     peak: number,
     repos: readonly [string, string],
+    flares: readonly [number, number] = [0, 0],
   ) {
-    const sizes = [extent(a), extent(b)] as const;
-    const { weights, neck } = envelope(...sizes, separation);
+    const { weights, neck } = envelope(sizes[0].extent, sizes[1].extent, separation);
     const mixed = smoothstep(touch - 0.5, IMPACT - 0.4, time);
     const heat = 0.2 * smoothstep(2, touch, time) - 0.1 * mixed + peak * 1.6;
     const from = [this.#first, this.#second] as const;
     for (const i of [0, 1] as const) {
       const star = i ? this.#b : this.#a;
       const state = i ? b : a;
-      const size = sizes[i];
+      const size = sizes[i].extent;
       star.group.visible = true;
       star.group.position.copy(from[i]);
       star.group.updateMatrixWorld();
@@ -499,7 +624,7 @@ export class Observatory {
       const part = mixed < 0.75 || neck < 1.2 ? 'half' : leads ? 'whole' : 'nothing';
       star.bond(weights[i], towards, weights[1 - i], part);
       star.spin = angle;
-      star.update(state, size, heat, clock, this.camera);
+      star.update(state, size, heat + 0.75 * flares[i], clock, this.camera);
     }
     const middle = left - separation / (1 + Math.sqrt(weights[1] / weights[0]));
     StarBody.blend(this.#a, this.#b, angle, middle, weights[0] + weights[1], mixed);
@@ -541,6 +666,7 @@ export class Observatory {
     this.#streaks.mesh.visible = true;
     this.#streaks.update(end, age, 0.611 / h);
     const kilo = end === 'Kilonova';
+    this.#wave.mesh.position.set(0, 0, 0);
     this.#wave.update(
       0.4 + 3.1 * age ** 0.85,
       2.2 * smoothstep(0.02, 0.2, age) * Math.exp(-age * 0.95),
@@ -560,20 +686,27 @@ export class Observatory {
     hole: StarState,
     star: StarState,
     body: StarState,
+    [taker, giver]: readonly [Size, Size],
     time: number,
     clock: number,
-    now: ReturnType<typeof orbit>,
+    now: Motion,
     leads: boolean,
     prey: string,
+    /** In a duel: how much gas already falls, how busy the hole is, and whether it loses. */
+    duel?: { pour: number; heat: number; eaten: boolean },
   ) {
     const age = Math.max(0, time - IMPACT);
     const at = leads ? this.#first : this.#second;
-    const size = lerp(horizon(hole), horizon(body), smoothstep(7, 11, time));
-    const radius = extent(star);
-    const pour = smoothstep(1.4, 6, time);
-    const rip = smoothstep(4.4, 7.9, time);
+    const size = lerp(horizon(hole) * taker.grown, horizon(body), smoothstep(7, 11, time));
+    const radius = giver.extent;
+    const eaten = duel?.eaten ?? false;
+    const early = smoothstep(0.02, 0.6, duel?.pour ?? 0) * 0.8;
+    const pour = eaten
+      ? early * (1 - smoothstep(2, 5, time))
+      : Math.max(early, smoothstep(1.4, 6, time));
+    const rip = eaten ? 0 : smoothstep(4.4, 7.9, time);
     const gone = smoothstep(9.5, 16.5, time);
-    const { path, winding } = now;
+    const { winding, path } = now;
     // The spiral ends where the disc does, next to the hole.
     const end = winding * Math.log(path / (2.5 * size));
     const half = Math.min(0.5, radius / path);
@@ -590,7 +723,7 @@ export class Observatory {
           x: at.x,
           z: at.z,
           size,
-          feed: hole.accretion * calm + surge,
+          feed: (duel ? 0.25 + 0.75 * duel.heat : hole.accretion) * calm + surge,
           reach: lerp(9, 6.6, 1 - calm) + 3.4 * surge,
         },
       ],
@@ -602,6 +735,8 @@ export class Observatory {
         behind: half * (1 + 1.4 * rip),
         width: radius * (1 + 0.24 * pour) * (1 - rip) ** 0.8,
         height: radius * (1 - 0.1 * pour) * (1 - rip) ** 0.8,
+        // The hole sinks into a star that swallows it, down to its centre.
+        round: eaten ? smoothstep(0, 3, time) : 0,
         head: end * pour,
         tail: lerp(tail, end, gone),
         stream: radius * (0.12 + 0.13 * rip),
@@ -618,6 +753,7 @@ export class Observatory {
     a: StarState,
     b: StarState,
     body: StarState,
+    sizes: readonly [Size, Size],
     time: number,
     clock: number,
     separation: number,
@@ -627,11 +763,14 @@ export class Observatory {
     const large = a.mass >= b.mass;
     const [big, small] = large ? [a, b] : [b, a];
     const [p, q] = large ? [this.#first, this.#second] : [this.#second, this.#first];
+    const [grown, shrunk] = large
+      ? [sizes[0].grown, sizes[1].grown]
+      : [sizes[1].grown, sizes[0].grown];
     const total = horizon(body);
     // The new horizon rings like a bell before it settles.
     const bell = 1 + 0.07 * Math.sin(age * 19) * Math.exp(-age * 2.4);
-    const size = lerp(horizon(big), total, plunge) * bell;
-    const smaller = horizon(small);
+    const size = lerp(horizon(big) * grown, total, plunge) * bell;
+    const smaller = horizon(small) * shrunk;
     // Each hole can only keep the gas that it pulls more than the other does.
     const share = (r: number) =>
       Math.min(9, (0.66 * separation * Math.sqrt(r / (size + smaller))) / r);
@@ -663,18 +802,22 @@ export class Observatory {
 
   /** Where the outer sides of both stars were, for the gas that left them. */
   #remember(
-    at: (t: number) => ReturnType<typeof inspiral>,
+    at: (t: number) => Motion,
     time: number,
     touch: number,
     a: number,
     b: number,
+    /** How much they lose before they come close. */
+    leak: number,
   ) {
     for (let i = 0; i < MEMORY; i++) {
       const t = time - (TRAIL * i) / (MEMORY - 1);
       const then = at(t);
       this.#spray.past[i]?.set(then.angle, then.left + a, b - then.right, time - t);
       this.#spray.flow[i] =
-        t > IMPACT ? 0 : smoothstep(0.6, touch, t) * (1 + smoothstep(touch, IMPACT, t));
+        t > IMPACT
+          ? 0
+          : Math.max(leak, smoothstep(0.6, touch, t) * (1 + smoothstep(touch, IMPACT, t)));
     }
   }
 
@@ -711,6 +854,7 @@ export class Observatory {
       this.#wave,
       this.#spray,
       this.#arms,
+      this.#siphon,
       this.#pulsar,
     ])
       item.dispose();

@@ -151,7 +151,8 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
   const labels = useRef<(HTMLSpanElement | null)[]>([]);
   const colliding = collision !== null && !paused && collision < FINISH;
   useLayoutEffect(() => {
-    if (!states || !pair) return;
+    // The duel sets its own scene.
+    if (!states || !pair || dueling) return;
     const scene = {
       kind: 'binary' as const,
       place: (index: number, x: number, y: number) => {
@@ -166,7 +167,7 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
       falling: colliding,
     };
     view.special = scene;
-  }, [view, states, pair, collision, colliding]);
+  }, [view, states, pair, collision, colliding, dueling]);
   const orbiting = !reduced && collision === null && !dueling;
   useEffect(() => {
     if (!playing && !colliding && !orbiting) return;

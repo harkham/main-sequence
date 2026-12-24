@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { DUEL_END, duelAt, planDuel, REVEAL } from '../core/duel.ts';
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { DUEL_END, duelAt, FALL, planDuel, REVEAL } from '../core/duel.ts';
 import { formatMonth } from '../core/format.ts';
 import type { Life } from '../core/life.ts';
+import { toCss } from '../core/physics.ts';
+import { starlight } from '../core/spectrum.ts';
+import { pairAt } from '../core/studio.ts';
 import type { ViewOptions } from '../render/view.ts';
-import { useAwake } from './Cinema.tsx';
-import { DuelSky } from './DuelSky.tsx';
-import { SoundButton } from './SoundButton.tsx';
+import { FilmControls } from './Encounter.tsx';
 import { prefersReducedMotion, useStore } from './store.ts';
 import './duel.css';
 
@@ -15,46 +16,57 @@ interface Props {
   onReset(): void;
 }
 
+/** The light of each star. Two stars of the same colour get a bright and a deep shade of it. */
+function barColors(states: ReturnType<typeof pairAt>) {
+  const [a, b] = [starlight(states[0]), starlight(states[1])];
+  const alike = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.35;
+  return [toCss(a), alike ? `color-mix(in oklab, ${toCss(b)} 55%, #000)` : toCss(b)];
+}
+
+/** Three years of commits decide which star swallows the other one. */
 export function Duel({ pair, view, onReset }: Props) {
   const plan = useMemo(() => planDuel(pair), [pair]);
+  const states = useMemo(() => pairAt(...pair, 1), [pair]);
   const [time, setTime] = useState(0);
   const [paused, setPaused] = useState(prefersReducedMotion);
-  const [full, setFull] = useState(!!document.fullscreenElement);
-  const fallback = useStore((s) => s.drawing !== 'ok');
-  const awake = useAwake(true);
+  const gpu = useStore((s) => s.drawing === 'ok');
+  const labels = useRef<(HTMLSpanElement | null)[]>([]);
   const stage = useRef<HTMLElement>(null);
-  const ownsFullscreen = useRef(false);
   const finished = time >= DUEL_END;
   const playing = !paused && !finished;
   const frame = useMemo(() => duelAt(plan, time), [plan, time]);
-  const label = finished ? 'Replay duel' : playing ? 'Pause duel' : 'Play duel';
+  const { beat, percent } = frame;
+  const { names } = plan;
   const date = formatMonth(new Date(frame.date * 1000));
-  const repos = pair.map((l) => l.history.repo);
-  const short = repos.map((repo) => repo.split('/')[1]);
-  const names = short[0] === short[1] ? repos : short;
+  const colors = useMemo(() => barColors(states), [states]);
   const toggle = () => {
     if (finished) setTime(0);
     setPaused(playing);
   };
-  useLayoutEffect(() => {
-    view.duel = frame;
-    return () => {
-      view.duel = undefined;
-    };
-  }, [view, frame]);
+  const seek = (next: number) => {
+    setTime(Math.min(DUEL_END, Math.max(0, next)));
+    setPaused(true);
+  };
 
   useLayoutEffect(() => {
-    stage.current?.focus({ preventScroll: true });
-    const change = () => {
-      setFull(!!document.fullscreenElement);
-      if (!document.fullscreenElement) ownsFullscreen.current = false;
+    view.special = {
+      kind: 'binary',
+      place: (index, x, y, opacity) => {
+        const label = labels.current[index];
+        if (!label) return;
+        label.style.transform = `translate(calc(${x}px - 50%), ${y}px)`;
+        label.style.opacity = opacity.toFixed(2);
+      },
+      states,
+      repos: [pair[0].history.repo, pair[1].history.repo],
+      stars: [pair[0].history.stars, pair[1].history.stars],
+      seconds: Math.min(frame.time, FALL),
+      collision: Math.max(0, frame.film),
+      falling: playing,
+      duel: { plan, frame },
     };
-    document.addEventListener('fullscreenchange', change);
-    return () => {
-      document.removeEventListener('fullscreenchange', change);
-      if (ownsFullscreen.current && document.fullscreenElement) void document.exitFullscreen();
-    };
-  }, []);
+  }, [view, states, pair, plan, frame, playing]);
+
   useEffect(() => {
     if (!playing) return;
     let last = performance.now();
@@ -67,121 +79,142 @@ export function Duel({ pair, view, onReset }: Props) {
     return () => cancelAnimationFrame(request);
   }, [playing]);
 
-  async function expand() {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else {
-        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-        ownsFullscreen.current = true;
-        if (!stage.current && document.fullscreenElement) await document.exitFullscreen();
-      }
-    } catch {
-      /* The dialog already covers the viewport. */
-    }
-  }
-  const fullscreen = full ? 'Exit fullscreen' : 'Fullscreen';
+  // The keys of a video player work as soon as the film opens.
+  useLayoutEffect(() => stage.current?.focus({ preventScroll: true }), []);
+
   return (
     <section
       ref={stage}
-      className="cinema orbital-duel"
-      data-awake={awake || !playing}
-      aria-label="Orbital duel"
+      className="binary encounter tug"
+      aria-label="Fictional duel"
+      data-final={frame.over || undefined}
+      data-hush={(!frame.over && time > REVEAL - 0.9) || undefined}
       tabIndex={-1}
+      style={{ '--first': colors[0], '--second': colors[1] } as CSSProperties}
       onKeyDown={(event) => {
-        if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
         const target = event.target as HTMLElement;
-        if (event.key === ' ' && !target.closest('button')) {
-          event.preventDefault();
-          toggle();
-        }
-        if (event.key.toLowerCase() === 'f' && document.fullscreenEnabled) void expand();
-        if (target.closest('.volume')) return;
-        const keys: Record<string, number> = {
+        const steps: Record<string, number> = {
           ArrowLeft: time - 1,
           ArrowRight: time + 1,
           Home: 0,
           End: DUEL_END,
         };
-        const next = keys[event.key];
-        if (next !== undefined) {
-          event.preventDefault();
-          setTime(Math.min(DUEL_END, Math.max(0, next)));
-          setPaused(true);
-        }
+        const next = steps[event.key];
+        if (event.key === ' ' && !target.closest('button')) toggle();
+        else if (next !== undefined) seek(next);
+        else return;
+        event.preventDefault();
       }}
     >
-      {fallback && <DuelSky frame={frame} />}
-      <div className="duel-names">
-        <span title={repos[0]}>{names[0]}</span>
-        <i>×</i>
-        <span title={repos[1]}>{names[1]}</span>
+      <div className="encounter-title">
+        <small>Fictional duel</small>
+        <div>
+          {pair[0].history.repo} <span>×</span> {pair[1].history.repo}
+        </div>
       </div>
-      <div role="status" className="duel-result">
-        {time >= REVEAL &&
-          (plan.winner === null ? (
-            <h2>Draw</h2>
-          ) : (
-            <>
-              <small>Winner</small>
-              <h2>{names[plan.winner]}</h2>
-            </>
-          ))}
+      {gpu &&
+        names.map((name, i) => (
+          <span
+            aria-hidden="true"
+            key={name}
+            className="orbital-label"
+            hidden={frame.film > 3}
+            ref={(el) => {
+              labels.current[i] = el;
+            }}
+          >
+            {name}
+          </span>
+        ))}
+      <div className="encounter-outcome" role="status">
+        <small>{frame.over ? 'Winner' : date}</small>
+        {/* A new text fades in: the key makes it a new element. */}
+        <div key={beat.at} className="beat">
+          <h2>{beat.title}</h2>
+          <p>{beat.text}</p>
+        </div>
       </div>
-      <div className="cinema-bar">
-        <button type="button" aria-label={label} title={label} onClick={toggle}>
-          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-            <path
-              d={
-                finished
-                  ? 'M2 1v7h7L6 5a6.3 6.3 0 1 1-2 7H1a9.1 9.1 0 1 0 3-9Z'
-                  : playing
-                    ? 'M4 3H8V17H4ZM12 3H16V17H12Z'
-                    : 'M5 2L18 10 5 18Z'
-              }
-            />
-          </svg>
-        </button>
-        <time>{date}</time>
-        <input
-          type="range"
-          min="0"
-          max={DUEL_END}
-          step=".05"
-          value={time}
-          aria-label="Duel timeline"
-          aria-valuetext={`${time.toFixed(1)} seconds · ${date}`}
-          onChange={(event) => {
-            setTime(event.currentTarget.valueAsNumber);
-            setPaused(true);
-          }}
-          style={{ backgroundSize: `${(100 * time) / DUEL_END}% 2px,100% 2px` }}
-        />
-        <SoundButton />
-        {document.fullscreenEnabled && (
-          <button type="button" aria-label={fullscreen} title={fullscreen} onClick={expand}>
-            <svg
-              viewBox="0 0 22 22"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              aria-hidden="true"
-            >
-              <path
-                d={
-                  full
-                    ? 'M8 3V8H3M19 8H14V3M14 19V14H19M3 14H8V19'
-                    : 'M3 8V3H8M14 3H19V8M19 14V19H14M8 19H3V14'
-                }
-              />
-            </svg>
-          </button>
-        )}
-        <button type="button" aria-label="Reset orbits" title="Reset orbits" onClick={onReset}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" />
-          </svg>
-        </button>
+      {/* biome-ignore lint/a11y/useSemanticElements: a meter element cannot hold both names. */}
+      <div
+        className="balance"
+        role="meter"
+        aria-label="Balance of the pull"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent[0]}
+        aria-valuetext={`${names[0]} ${percent[0]}%, ${names[1]} ${percent[1]}%`}
+        data-leader={frame.lead > 0 ? 0 : frame.lead < 0 ? 1 : undefined}
+      >
+        <span>
+          <b>{names[0]}</b> <strong>{percent[0]}%</strong>
+        </span>
+        <div>
+          <i style={{ width: `${100 * frame.share}%` }} />
+        </div>
+        <span>
+          <strong>{percent[1]}%</strong> <b>{names[1]}</b>
+        </span>
       </div>
+      <FilmControls
+        film="duel"
+        time={time}
+        end={DUEL_END}
+        paused={paused}
+        moment={beat.title}
+        onSeek={seek}
+        onToggle={toggle}
+        onReset={onReset}
+      >
+        {document.fullscreenEnabled && <FullscreenButton />}
+      </FilmControls>
     </section>
+  );
+}
+
+/** Leaves full screen with the film, if it is the film that asked for it. */
+function FullscreenButton() {
+  const [full, setFull] = useState(!!document.fullscreenElement);
+  const asked = useRef(false);
+  useEffect(() => {
+    const onChange = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      if (asked.current && document.fullscreenElement) void document.exitFullscreen();
+    };
+  }, []);
+  const label = full ? 'Exit fullscreen' : 'Fullscreen';
+  return (
+    <button
+      type="button"
+      className="expand"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        asked.current = !full;
+        // The film already covers the page when a browser refuses.
+        const change = full
+          ? document.exitFullscreen()
+          : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        change.catch(() => {});
+      }}
+    >
+      <svg
+        viewBox="0 0 22 22"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        aria-hidden="true"
+      >
+        <path
+          d={
+            full
+              ? 'M8 3V8H3M19 8H14V3M14 19V14H19M3 14H8V19'
+              : 'M3 8V3H8M14 3H19V8M19 14V19H14M8 19H3V14'
+          }
+        />
+      </svg>
+    </button>
   );
 }

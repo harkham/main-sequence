@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { formatMass, plural } from '../core/format.ts';
 import type { StarState } from '../core/life.ts';
 import { collisionResult, FINISH, IMPACT, type Outcome, touchOf } from '../core/studio.ts';
@@ -40,8 +41,6 @@ export function Encounter({ pair, names, time, paused, onSeek, onToggle, onReset
           : time < IMPACT + 1.6
             ? impact
             : after;
-  const action =
-    time >= FINISH ? 'Replay collision' : paused ? 'Play collision' : 'Pause collision';
   return (
     <section
       className="binary encounter"
@@ -64,45 +63,80 @@ export function Encounter({ pair, names, time, paused, onSeek, onToggle, onReset
           {final ? <> · {formatMass(body.mass)}</> : 'combined'}
         </p>
       </div>
-      <div className="encounter-controls">
-        <button
-          type="button"
-          className="primary"
-          aria-label={action}
-          title={action}
-          onClick={onToggle}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            {time >= FINISH ? (
-              <path
-                d="M5 10a8 8 0 1 1 0 5M5 4v6h6"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                fill="none"
-              />
-            ) : (
-              <path d={paused ? 'M6 3l15 9L6 21Z' : 'M5 4h5v16H5zm9 0h5v16h-5z'} />
-            )}
-          </svg>
-        </button>
-        <div className="encounter-track">
-          <i style={{ left: `${(100 * IMPACT) / FINISH}%` }} />
-          <input
-            type="range"
-            min="0"
-            max={FINISH}
-            step="0.05"
-            value={time}
-            aria-label="Collision timeline"
-            aria-valuetext={`${time.toFixed(1)} seconds · ${final ? name : phase}`}
-            onChange={(e) => onSeek(e.currentTarget.valueAsNumber)}
-          />
-        </div>
-        <span>0:{String(Math.floor(time)).padStart(2, '0')}</span>
-        <button type="button" onClick={onReset}>
-          Reset orbits
-        </button>
-      </div>
+      <FilmControls
+        film="collision"
+        time={time}
+        end={FINISH}
+        mark={IMPACT}
+        paused={paused}
+        moment={final ? name : phase}
+        onSeek={onSeek}
+        onToggle={onToggle}
+        onReset={onReset}
+      />
     </section>
+  );
+}
+
+interface Controls {
+  film: 'collision' | 'duel';
+  time: number;
+  end: number;
+  /** A second to point out on the slider. */
+  mark?: number;
+  paused: boolean;
+  /** What happens now, for those who cannot see it. */
+  moment: string;
+  children?: ReactNode;
+  onSeek(time: number): void;
+  onToggle(): void;
+  onReset(): void;
+}
+
+/** The player under both films of a pair. */
+export function FilmControls(props: Controls) {
+  const { film, time, end, mark, paused, moment, children, onSeek, onToggle, onReset } = props;
+  const action = `${time >= end ? 'Replay' : paused ? 'Play' : 'Pause'} ${film}`;
+  return (
+    <div className="encounter-controls">
+      <button
+        type="button"
+        className="primary"
+        aria-label={action}
+        title={action}
+        onClick={onToggle}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          {time >= end ? (
+            <path
+              d="M5 10a8 8 0 1 1 0 5M5 4v6h6"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              fill="none"
+            />
+          ) : (
+            <path d={paused ? 'M6 3l15 9L6 21Z' : 'M5 4h5v16H5zm9 0h5v16h-5z'} />
+          )}
+        </svg>
+      </button>
+      <div className="encounter-track">
+        {mark !== undefined && <i style={{ left: `${(100 * mark) / end}%` }} />}
+        <input
+          type="range"
+          min="0"
+          max={end}
+          step="0.05"
+          value={time}
+          aria-label={film === 'duel' ? 'Duel timeline' : 'Collision timeline'}
+          aria-valuetext={`${time.toFixed(1)} seconds · ${moment}`}
+          onChange={(e) => onSeek(e.currentTarget.valueAsNumber)}
+        />
+      </div>
+      <span>0:{String(Math.floor(time)).padStart(2, '0')}</span>
+      {children}
+      <button type="button" onClick={onReset}>
+        Reset orbits
+      </button>
+    </div>
   );
 }
