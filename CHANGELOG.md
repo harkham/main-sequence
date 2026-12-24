@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.0](https://github.com/harkham/main-sequence/compare/v0.13.0...v0.14.0) (2026-12-24)
+
+
+### Features
+
+* gather the first commits into a star, and leave the smallest projects in the dust ([ba1ad77](https://github.com/harkham/main-sequence/commit/ba1ad77418a37517a584bb87f2a466874961f905))
+* turn the sound on by default, from the first click ([c152c7b](https://github.com/harkham/main-sequence/commit/c152c7ba2d305207b0b9336f892a0f8782bd52c2))
+
 ## [0.13.0](https://github.com/harkham/main-sequence/compare/v0.12.1...v0.13.0) (2026-12-24)
 
 
