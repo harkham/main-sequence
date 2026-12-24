@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/harkham/main-sequence/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* draw out what black holes swallow, planets included ([1c58f36](https://github.com/harkham/main-sequence/commit/1c58f3607bce9c3d146ac5533cb64c163187dbc3))
+
 ## [0.6.0](https://github.com/harkham/main-sequence/compare/v0.5.0...v0.6.0) (2026-12-23)
 
 
