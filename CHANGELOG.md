@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/harkham/main-sequence/compare/v0.7.0...v0.7.1) (2026-12-24)
+
+
+### Bug fixes
+
+* stretch swallowed planets into threads, and count those that are left ([8ac33d0](https://github.com/harkham/main-sequence/commit/8ac33d0f5369d19de39b6cc3551b3566455657ad))
+
 ## [0.7.0](https://github.com/harkham/main-sequence/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 
