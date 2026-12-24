@@ -216,9 +216,12 @@ body:has(.studio[open]) {
   background: var(--starlight);
   color: #070d17;
 }
+.studio .sound,
 .studio .leave {
-  margin-left: auto;
   align-self: start;
+}
+.studio .sound {
+  margin-left: auto;
 }
 .studio .deck,
 .pair-form,

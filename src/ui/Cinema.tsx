@@ -6,6 +6,7 @@ import { summary } from '../core/studio.ts';
 import { slugOf } from '../github/atlas.ts';
 import type { ViewOptions } from '../render/view.ts';
 import { CommitCount, visibleCommits } from './CommitCount.tsx';
+import { soundTrack } from './sound.ts';
 import { useStore } from './store.ts';
 
 export function download(blob: Blob, name: string) {
@@ -131,10 +132,18 @@ export function Cinema({ life, view }: { life: Life; view: ViewOptions }) {
       const ctx = video.getContext('2d');
       if (!ctx) throw new Error();
       stream = video.captureStream(30);
-      const type = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find((t) =>
-        MediaRecorder.isTypeSupported(t),
-      );
-      const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 5500000 });
+      const sound = soundTrack();
+      if (sound) stream.addTrack(sound);
+      const type = [
+        sound ? 'video/webm;codecs=vp9,opus' : 'video/webm;codecs=vp9',
+        'video/webm',
+        'video/mp4',
+      ].find((t) => MediaRecorder.isTypeSupported(t));
+      const rec = new MediaRecorder(stream, {
+        mimeType: type,
+        videoBitsPerSecond: 5500000,
+        audioBitsPerSecond: 192000,
+      });
       const chunks: Blob[] = [];
       rec.ondataavailable = (e) => {
         if (e.data.size) chunks.push(e.data);

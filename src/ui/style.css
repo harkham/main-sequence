@@ -161,6 +161,24 @@ main > * > *,
   background: var(--veil);
 }
 
+.sound svg {
+  display: block;
+}
+
+/* A button of the navigation, but not one that leads somewhere. */
+.masthead .sound {
+  flex: none;
+  min-height: 44px;
+  margin: 0 -14px 0 -16px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+
+.masthead .sound:hover,
+.masthead .sound[aria-pressed="true"] {
+  background: var(--veil);
+}
+
 /* It follows the navigation as one more of its buttons would. */
 .star-link {
   position: relative;
@@ -1089,6 +1107,11 @@ main {
     padding: 0 9px;
   }
 
+  .masthead .sound {
+    margin: 0 -9px 0 -10px;
+    padding: 0 9px;
+  }
+
   .star-link {
     margin: 0 -9px 0 -1px;
   }
@@ -1118,7 +1141,17 @@ main {
   /* The second line: the search, and the mark at its end when there is one. */
   .masthead .search {
     order: 3;
-    flex: 1 0 calc(100% - 36px);
+    flex: 1 0 calc(100% - 72px);
+  }
+
+  .masthead .sound {
+    margin: 0 -9px 0 4px;
+  }
+
+  .search ~ .sound {
+    order: 4;
+    align-self: center;
+    margin-left: 6px;
   }
 
   .star-link {

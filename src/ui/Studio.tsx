@@ -13,6 +13,7 @@ import { CommitCount } from './CommitCount.tsx';
 import { Encounter } from './Encounter.tsx';
 import { GitHubStars } from './GitHubStars.tsx';
 import { Inspector } from './Inspector.tsx';
+import { SoundButton } from './SoundButton.tsx';
 import { prefersReducedMotion, type Studio, type Tool, useStore } from './store.ts';
 
 const tools: Tool[] = ['Cinema', 'Compare', 'Planets', 'Future', 'Behind the scenes', 'Story'];
@@ -49,6 +50,7 @@ export default function StudioPanel({ studio }: { studio: Studio }) {
             </button>
           ))}
         </nav>
+        <SoundButton />
         <button type="button" className="leave" onClick={() => open(null)}>
           Close
         </button>
@@ -140,9 +142,10 @@ function Binary({ life, view, companion }: Props & { companion?: string }) {
       stars: right.history.stars,
       seconds: seconds.current,
       collision,
+      falling: colliding,
     };
     view.special = scene;
-  }, [view, states, right, collision]);
+  }, [view, states, right, collision, colliding]);
   const orbiting = !reduced && collision === null;
   useEffect(() => {
     if (!playing && !colliding && !orbiting) return;

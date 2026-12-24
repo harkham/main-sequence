@@ -1,4 +1,5 @@
 import type { Life, StarState } from '../core/life.ts';
+import type { Orbit } from '../core/score.ts';
 import type { Contributor } from '../core/types.ts';
 export type SpecialView =
   | { kind: 'planet'; person: Contributor; age: number }
@@ -10,6 +11,10 @@ export type SpecialView =
       collision: number | null;
       other: string;
       stars: number;
+      /** Whether they are falling, and not stopped on a frame. */
+      falling: boolean;
+      /** Where the picture shows them. The renderer writes it, for the sound. */
+      orbit?: Orbit;
     };
 export interface Layers {
   wireframe: boolean;

@@ -328,6 +328,8 @@ export class Observatory {
 
     const first = place(now.left, angle, this.#first);
     const second = place(now.right, angle, this.#second);
+    const side = (position: Vector3) => this.#offset.copy(position).project(this.camera).x;
+    view.orbit = { separation, sides: [side(first), side(second)] };
     if (gravity) this.#merge(a, b, body, time, clock, separation, plunge);
     else if (tidal)
       this.#tear(leads ? a : b, leads ? b : a, body, time, clock, now, leads, other, life);

@@ -4,6 +4,8 @@ import { stateAt } from '../core/life.ts';
 import { smoothstep } from '../core/physics.ts';
 import type { Engine, ScreenPlanet } from '../render/engine.ts';
 import { tide } from './pull.ts';
+import { hear } from './sound.ts';
+import { starScene } from './soundtrack.ts';
 import { prefersReducedMotion, useStore } from './store.ts';
 
 /** How far from the edge of a planet the pointer can be, in pixels. */
@@ -11,8 +13,8 @@ const REACH = 14;
 /** How long a newcomer's name stays beside its planet, in seconds of playback. */
 const WELCOME = 2.6;
 
-/** Draws one frame. */
-type View = (delta: number) => void;
+/** Draws one frame, and tells where the beam of a pulsar is. See Pulsar.sweep. */
+type View = (delta: number) => number | undefined;
 
 /** Owns the canvas and the playback clock. */
 export function Stage() {
@@ -44,7 +46,8 @@ export function Stage() {
         (view.current || drawing !== 'ok')
       )
         advance(delta);
-      view.current?.(delta);
+      const beam = view.current?.(delta);
+      hear(() => starScene(useStore.getState(), beam));
     });
     return () => cancelAnimationFrame(frame);
   }, []);
@@ -177,7 +180,7 @@ function createView(
     const current = useStore.getState();
     const { intro, flight, studio } = current;
     const { life, time } = studio?.view.future ?? current;
-    if (!life) return;
+    if (!life) return undefined;
     if (loaded !== life) {
       engine.load(life);
       loaded = life;
@@ -209,6 +212,7 @@ function createView(
         smoothstep(0.1, 0.5, age) * (1 - smoothstep(WELCOME - 0.6, WELCOME, age)),
       );
     }
+    return engine.beam;
   };
 
   const stop = () => {

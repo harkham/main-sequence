@@ -110,6 +110,14 @@ export function Guide() {
           time. Playback speeds up when nothing changes, and slows down before the next event.
         </p>
 
+        <h3>The sound</h3>
+        <p>
+          Press the speaker, or the M key. The commits play the tune: the busier the week, the
+          higher the note. The colour of the star is the colour of the chords, each GitHub star is a
+          bell, and a black hole takes the bass. Nothing is recorded. Your browser computes every
+          instrument, tuned to B flat, the note of the black hole of the Perseus cluster.
+        </p>
+
         <h3>What is real</h3>
         <p>
           The rule that turns commits into mass is invented. From there, temperature, size, colour

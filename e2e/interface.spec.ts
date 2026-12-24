@@ -267,6 +267,67 @@ test('names who made it, and leads to the repository that can be given a star', 
   }
 });
 
+test.describe('the sound', () => {
+  /** Listens to what goes to the speakers. */
+  const listen = (page: Page) =>
+    page.addInitScript(() => {
+      const heard = { contexts: 0, level: () => 0, state: () => 'none' };
+      Object.assign(window, { heard });
+      const connect = AudioNode.prototype.connect as (...to: unknown[]) => AudioNode;
+      AudioNode.prototype.connect = function (this: AudioNode, ...to: unknown[]) {
+        const { context } = this;
+        if (to[0] instanceof AudioDestinationNode && context instanceof AudioContext) {
+          const meter = context.createAnalyser();
+          meter.fftSize = 8192;
+          const samples = new Float32Array(meter.fftSize);
+          heard.contexts++;
+          heard.state = () => context.state;
+          heard.level = () => {
+            meter.getFloatTimeDomainData(samples);
+            return Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+          };
+          connect.call(this, meter);
+        }
+        return connect.apply(this, to);
+      } as AudioNode['connect'];
+    });
+  type Heard = { heard: { contexts: number; level(): number; state(): string } };
+  const level = (page: Page) => page.evaluate(() => (window as unknown as Heard).heard.level());
+  const state = (page: Page) => page.evaluate(() => (window as unknown as Heard).heard.state());
+
+  test('waits to be asked, plays, and gives the silence back', async ({ page }) => {
+    await listen(page);
+    await page.goto('./?repo=atom/atom');
+    const button = page.getByRole('button', { name: 'Sound' });
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await page.getByRole('button', { name: 'Pause' }).click();
+    expect(await state(page)).toBe('none');
+
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => level(page), { timeout: 20_000 }).toBeGreaterThan(0.005);
+    await page.keyboard.press('m');
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => state(page)).toBe('suspended');
+  });
+
+  test('comes back with the first click for those who chose it', async ({ page }) => {
+    await listen(page);
+    await page.goto('./?profile=harkham&demo');
+    await page.getByRole('button', { name: 'Sound' }).click();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page
+      .getByRole('button', { name: /Pause|Play/ })
+      .first()
+      .click();
+    await expect.poll(() => level(page), { timeout: 20_000 }).toBeGreaterThan(0.005);
+  });
+});
+
 test('saves a card for a README', async ({ page }) => {
   await page.goto('./?repo=atom/atom');
   const download = page.waitForEvent('download');

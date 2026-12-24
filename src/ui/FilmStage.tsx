@@ -5,6 +5,8 @@ import type { Project } from '../github/explore.ts';
 import type { Film, Spot } from '../render/film.ts';
 import { useDisc } from './GalaxyDisc.tsx';
 import { colourOf } from './skyMap.ts';
+import { hear } from './sound.ts';
+import { filmScene } from './soundtrack.ts';
 import { prefersReducedMotion, useStore } from './store.ts';
 
 interface Props {
@@ -97,6 +99,7 @@ export function FilmStage(props: Props) {
         }
         if (ended) onEnd();
       }
+      hear(() => filmScene(owner, story, lives, elapsed.current, playing, film.current?.beam));
       const box = host.current;
       if (!box) return;
       // Someone who asked for less motion gets a still picture.
@@ -110,7 +113,7 @@ export function FilmStage(props: Props) {
       );
     });
     return () => cancelAnimationFrame(frame);
-  }, [story]);
+  }, [story, owner]);
 
   return (
     <div className="scene" ref={host} data-state={state}>

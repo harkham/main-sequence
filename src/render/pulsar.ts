@@ -1,4 +1,5 @@
 import { AdditiveBlending, ConeGeometry, DoubleSide, Group, Mesh, ShaderMaterial } from 'three';
+import { SPIN } from '../core/score.ts';
 
 const LENGTH = 11;
 
@@ -71,9 +72,18 @@ export class Pulsar {
   update(gain: number, clock: number) {
     this.group.visible = gain > 0.001;
     if (!this.group.visible) return;
-    this.group.rotation.y = clock * 1.1;
+    this.group.rotation.y = clock * SPIN;
     const { uGain } = this.#material.uniforms;
     if (uGain) uGain.value = gain;
+  }
+
+  /**
+   * How far a beam is on its way to the next sweep over a camera, from 0 to 1. Two
+   * beams make a sweep every half turn.
+   */
+  static sweep(clock: number, camera: { x: number; z: number }) {
+    const half = clock * SPIN - Math.PI / 2 - Math.atan2(camera.x, camera.z);
+    return (((half / Math.PI) % 1) + 1) % 1;
   }
 
   dispose() {

@@ -424,6 +424,11 @@ export class Film {
     return this.#narrow && stars > FREE ? besideRings(radius) : radius;
   }
 
+  /** How far the beam of a pulsar is on its way, or nothing when it hardly moves. */
+  get beam() {
+    return this.#reducedMotion ? undefined : Pulsar.sweep(this.#clock, this.#camera.position);
+  }
+
   /** Where a repository is on the page, or null when it is out of the frame. */
   locate(repo: string): Spot | null {
     const position = this.#positions.get(repo);

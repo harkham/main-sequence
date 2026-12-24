@@ -97,6 +97,8 @@ export class Engine {
   #seed = 0;
   #tint: Rgb = [1, 1, 1];
   #clock = 0;
+  /** The camera of the last frame. */
+  #eye = this.#camera;
   #width = 1;
   #height = 1;
   readonly #highestRatio: number;
@@ -302,6 +304,7 @@ export class Engine {
     }
     const camera = cinema ? this.#cinema : this.#camera;
     this.#pass.mainCamera = camera;
+    this.#eye = camera;
     if (cinema) {
       const t = this.#reducedMotion ? 0 : state.time;
       const dive = smoothstep(4, 11, t) * (1 - smoothstep(12, 19, t));
@@ -375,6 +378,12 @@ export class Engine {
   /** The sine of the height of the camera above the disc of a black hole: negative from below. */
   get tilt() {
     return this.#camera.position.y / this.#camera.position.length();
+  }
+
+  /** How far the beam of a pulsar is on its way, or nothing when it hardly moves. */
+  get beam() {
+    if (this.#reducedMotion) return undefined;
+    return Pulsar.sweep(this.#clock, this.#eye.position);
   }
 
   /** Radius of the shadow of the black hole on the page, in pixels. */

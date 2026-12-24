@@ -11,7 +11,9 @@ import { Intro } from './Intro.tsx';
 import { Panel, ShareButtons } from './Panel.tsx';
 import { ProfileStory } from './ProfileStory.tsx';
 import { Loading, Search } from './Search.tsx';
+import { SoundButton } from './SoundButton.tsx';
 import { Stage } from './Stage.tsx';
+import { canPlay, useSound } from './sound.ts';
 import { useStore } from './store.ts';
 import { Timeline } from './Timeline.tsx';
 import { Voyage } from './Voyage.tsx';
@@ -48,6 +50,18 @@ export function App() {
     document.title =
       !intro && title ? `${title} – Main Sequence` : 'Main Sequence – Every repository is a star';
   }, [intro, repo, exploration]);
+
+  // The same key as on every video site.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'm' || event.repeat) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if ((event.target as HTMLElement).closest('input, select')) return;
+      if (canPlay) useSound.getState().toggle();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -96,6 +110,7 @@ export function App() {
             Atlas
           </button>
         </nav>
+        <SoundButton />
         {SOURCE && <StarLink />}
       </header>
       <main>
