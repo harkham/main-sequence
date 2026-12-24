@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.1](https://github.com/harkham/main-sequence/compare/v0.12.0...v0.12.1) (2026-12-24)
+
+
+### Bug fixes
+
+* fit the rings of a star across a phone in the account film ([6a98b4e](https://github.com/harkham/main-sequence/commit/6a98b4edaaea6cbd13f5f2b054f01f2f9f307e4a))
+* leave no rings around a neutron star, as around a black hole ([6a98b4e](https://github.com/harkham/main-sequence/commit/6a98b4edaaea6cbd13f5f2b054f01f2f9f307e4a))
+
 ## [0.12.0](https://github.com/harkham/main-sequence/compare/v0.11.0...v0.12.0) (2026-12-24)
 
 
