@@ -103,8 +103,7 @@ export function Progress({ pending }: { pending: Pending }) {
     const timer = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(timer);
   }, [retryAt]);
-  if (mode === 'profile' && pending.loaded)
-    return <>Found {pending.loaded} public repositories. Loading more…</>;
+  if (pending.loaded) return <>Found {pending.loaded} public repositories. Loading more…</>;
   if (mode === 'galaxy' || mode === 'profile') return 'Finding public repositories on GitHub…';
   if (mode === 'map') return 'Mapping folders and files…';
   if (!reading) return 'Looking up the repository…';

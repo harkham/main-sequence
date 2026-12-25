@@ -1,3 +1,4 @@
+import { byImportance } from '../core/profile.ts';
 import { type FetchOptions, githubRequest, ObservationError } from './client.ts';
 
 export interface Project {
@@ -19,6 +20,8 @@ export interface Galaxy {
   target: string;
   items: Project[];
   next: number | null;
+  /** Why GitHub stopped before the last page. */
+  warning?: string;
 }
 
 export interface CodeItem {
@@ -37,7 +40,7 @@ export interface Directory {
   shallow: boolean;
 }
 
-export type Profile = Omit<Galaxy, 'mode'> & { mode: 'profile'; warning?: string };
+export type Profile = Omit<Galaxy, 'mode'> & { mode: 'profile' };
 export type Exploration = Galaxy | Directory | Profile;
 
 export function parseOwner(input: string): string | null {
@@ -98,7 +101,7 @@ export async function fetchGalaxy(
   return {
     mode: 'galaxy',
     target: owner,
-    items: [...projects.values()].sort((a, b) => b.stars - a.stars),
+    items: [...projects.values()].sort(byImportance),
     next: response.headers.get('link')?.includes('rel="next"') ? page + 1 : null,
   };
 }

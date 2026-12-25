@@ -158,27 +158,38 @@ test.describe('touch navigation', () => {
   });
 });
 
-test('labels every star and moves between pages without fetching again', async ({ page }) => {
+test('shows every repository of an account, from every page of the list', async ({ page }) => {
   let requests = 0;
   await page.route('https://api.github.com/users/many/repos?*', (route) => {
     requests++;
+    const page = Number(new URL(route.request().url()).searchParams.get('page'));
     return route.fulfill({
-      headers,
-      json: Array.from({ length: 13 }, (_, i) => ({
-        name: `project-${i}`,
-        full_name: `many/project-${i}`,
-        stargazers_count: 13 - i,
+      headers: {
+        ...headers,
+        'access-control-expose-headers': 'link',
+        ...(page < 3 ? { link: '<next>; rel="next"' } : {}),
+      },
+      json: Array.from({ length: 20 }, (_, i) => ({
+        name: `project-${(page - 1) * 20 + i}`,
+        full_name: `many/project-${(page - 1) * 20 + i}`,
+        stargazers_count: page * 20 + i,
       })),
     });
   });
   await page.setViewportSize({ width: 320, height: 680 });
   await page.goto('./?galaxy=many');
+  await expect(page.locator('.body.repo')).toHaveCount(60);
+  await expect(page.locator('.catalogue li')).toHaveCount(60);
   await expect(page.locator('.body.repo span')).toHaveCount(12);
-  await button(page, 'Next').click();
-  await expect(button(page, 'Open project-12 · Commit history')).toBeVisible();
-  await button(page, 'Previous').click();
-  await expect(page.locator('.body.repo span')).toHaveCount(12);
-  expect(requests).toBe(1);
+  await expect(button(page, 'Next')).toHaveCount(0);
+  await expect(button(page, 'Load more repositories')).toHaveCount(0);
+  // A small star shows its name when it is pointed at, and the list follows.
+  await page.setViewportSize({ width: 1200, height: 720 });
+  await button(page, 'Open project-0 · Commit history').hover();
+  await expect(page.locator('.body.repo span')).toHaveCount(13);
+  await expect(page.locator('.details h2')).toHaveText('project-0');
+  expect(await page.locator('.catalogue ul').evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
+  expect(requests).toBe(3);
 });
 
 test('previews the hovered project and opens the star from its label', async ({ page }) => {

@@ -235,19 +235,20 @@ export const useStore = create<Store>()((set, get) => {
               : null,
           });
         } else {
+          const options = {
+            signal,
+            more,
+            recorded,
+            onPage: (loaded: number) => {
+              if (!signal.aborted) set({ pending: { target, mode, loaded } });
+            },
+          };
           const exploration =
             mode === 'map'
               ? await loadDirectory(target, path, signal)
               : mode === 'profile'
-                ? await loadProfile(
-                    target,
-                    signal,
-                    (loaded) => {
-                      if (!signal.aborted) set({ pending: { target, mode, loaded } });
-                    },
-                    recorded,
-                  )
-                : await loadGalaxy(target, signal, more, recorded);
+                ? await loadProfile(target, options)
+                : await loadGalaxy(target, options);
           if (flight) await flight.covered;
           signal.throwIfAborted();
           set({ pending: null, intro: false, exploration });

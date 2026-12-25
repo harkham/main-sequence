@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildLife, SPARK } from '../src/core/life.ts';
-import { dateAt, MOST_SCENES, profileStory, sceneAt } from '../src/core/profile.ts';
+import {
+  byImportance,
+  dateAt,
+  GATHERED,
+  MOST_SCENES,
+  profileStory,
+  sceneAt,
+  TITLE,
+} from '../src/core/profile.ts';
 import { replayAt, replayLight, replayTiming } from '../src/core/replay.ts';
 import { settledAfter } from '../src/core/stargazers.ts';
 import { WEEK } from '../src/core/types.ts';
@@ -48,11 +56,41 @@ describe('account film', () => {
     expect(story.births).toHaveLength(1401);
     expect(times).toEqual([...times].sort((a, b) => a - b));
     expect(times[0]).toBeGreaterThan(0);
-    expect(story.duration).toBeLessThan(110);
+    expect(story.duration).toBeLessThan(120);
     expect(story.scenes).toHaveLength(MOST_SCENES);
     const visited = story.scenes.map((scene) => scene.project.name);
     expect(visited).toContain('famous');
-    expect([visited[0], visited.at(-1)]).toEqual(['0', '1399']);
+  });
+
+  it('visits the ten largest repositories, and lights the others before, between and after', () => {
+    const projects = Array.from({ length: 60 }, (_, i) => ({
+      ...project(String(i), 1e9 * i, null),
+      stars: i >= 20 && i < 30 ? 5 + i : i % 3,
+    }));
+    const story = profileStory(projects);
+    expect(story.scenes.map((scene) => scene.project.name)).toEqual(
+      Array.from({ length: 10 }, (_, i) => String(20 + i)),
+    );
+    const times = story.births.map(({ time }) => time);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(times[0]).toBeGreaterThan(TITLE);
+    expect(times[19]).toBeLessThan(story.scenes[0]?.time ?? 0);
+    expect(times.at(-1)).toBeLessThan(story.finale + GATHERED);
+    expect(dateAt(story, 0)).toBe(0);
+    expect(dateAt(story, story.duration)).toBeCloseTo(59e9);
+  });
+
+  it('prefers own work to forks, and long work to short, between equal numbers of stars', () => {
+    const day = project('day', 0, 1e8);
+    const year = project('year', 0, 3e10);
+    const fork = { ...project('fork', 0, 9e10), fork: true };
+    const loved = { ...fork, name: 'loved', stars: 4 };
+    expect([fork, day, year, loved].sort(byImportance).map(({ name }) => name)).toEqual([
+      'loved',
+      'year',
+      'day',
+      'fork',
+    ]);
   });
 
   it('names a star only while the camera is there, and counts dates in between', () => {
@@ -221,11 +259,11 @@ describe('preview budget', () => {
     });
     const first = new Preloader().budget;
     const second = new Preloader().budget;
-    // Two tabs share eighteen automatic previews, at most two for one repository.
+    // Two tabs share twenty automatic previews, at most two for one repository.
     expect(first.allowPreview('a', true)).toBe(true);
     expect(second.allowPreview('a', true)).toBe(true);
     expect(first.allowPreview('a', true)).toBe(false);
-    for (let i = 0; i < 16; i++)
+    for (let i = 0; i < 18; i++)
       expect((i % 2 ? first : second).allowPreview(`${i}`, true)).toBe(true);
     expect(first.allowPreview('b', true)).toBe(false);
     for (const repo of ['c', 'd', 'e', 'f']) expect(second.allowPreview(repo, false)).toBe(true);

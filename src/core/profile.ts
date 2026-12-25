@@ -21,35 +21,34 @@ export interface Scene extends Moment {
 }
 
 /** More stops would make a long film, and tell a recruiter nothing more. */
-export const MOST_SCENES = 9;
+export const MOST_SCENES = 10;
 /** Seconds in front of the whole galaxy, before the dive and after the return. */
 export const TITLE = 2;
 const DIVE = 3.4;
 export const FLIGHT = 2.3;
 export const RETURN = 5.5;
+/** Seconds into the return when every star is lit, and the sums appear. */
+export const GATHERED = RETURN * 0.55;
 const LAST_SHOT = 3.5;
 /** Seconds for the whole life of a star to go by. An ending takes a little longer. */
 const VISIT = 5.45;
 const ENDING = 2.4;
 const YEAR = 365 * 86_400_000;
 
+const span = ({ createdAt, pushedAt }: Project) => Math.max(0, (pushedAt ?? 0) - (createdAt ?? 0));
+
 /**
- * The first and the newest repository, and between them the ones that say most:
- * the stars they were given, then how long someone kept working on them.
+ * Largest first: the most GitHub stars. Between equals, someone's own work comes
+ * before their forks, then the projects they kept working on for longest.
  */
+export const byImportance = (a: Project, b: Project) =>
+  b.stars - a.stars || Number(a.fork) - Number(b.fork) || span(b) - span(a);
+
+/** The largest repositories, still in order of creation. */
 function chooseScenes(births: Moment[]) {
-  if (births.length <= MOST_SCENES) return births;
-  const weight = ({ project: { stars, createdAt, pushedAt, fork } }: Moment) =>
-    Math.log1p(stars) * 2 +
-    Math.log1p(Math.max(0, (pushedAt ?? 0) - (createdAt ?? 0)) / 86_400_000) * 0.5 -
-    (fork ? 3 : 0);
-  const kept = new Set(
-    births
-      .slice(1, -1)
-      .sort((a, b) => weight(b) - weight(a))
-      .slice(0, MOST_SCENES - 2),
-  );
-  return births.filter((birth, i) => i === 0 || i === births.length - 1 || kept.has(birth));
+  const largest = births.toSorted((a, b) => byImportance(a.project, b.project));
+  const kept = new Set(largest.slice(0, MOST_SCENES));
+  return births.filter((birth) => kept.has(birth));
 }
 
 /** Turns the public repositories of an account into a film, in order of creation. */
@@ -81,21 +80,18 @@ export function profileStory(projects: Project[], now = Date.now()) {
     birth.time = arrive;
     return { ...birth, arrive, leave };
   });
-  // The other stars light up on the way, between their two neighbours.
-  for (const [i, scene] of scenes.entries()) {
-    const next = scenes[i + 1];
-    if (!next) break;
-    for (let n = scene.count; n < next.count - 1; n++) {
+  const finale = scenes.at(-1)?.leave ?? TITLE;
+  // The other stars light up on the way: between their two neighbours, during the
+  // dive, or as the camera pulls back.
+  let from = { time: TITLE, count: 0 };
+  for (const to of [...scenes, { time: finale + GATHERED, count: births.length + 1 }]) {
+    for (let n = from.count; n < to.count - 1; n++) {
       const birth = births[n];
       if (birth)
-        birth.time = lerp(
-          scene.time,
-          next.time,
-          (n + 1 - scene.count) / (next.count - scene.count),
-        );
+        birth.time = lerp(from.time, to.time, (n + 1 - from.count) / (to.count - from.count));
     }
+    from = to;
   }
-  const finale = scenes.at(-1)?.leave ?? TITLE;
   return {
     births,
     scenes,
@@ -120,11 +116,14 @@ export const isOnStage = (scene: Scene, seconds: number) =>
 
 /** Travelling between two stars is travelling between two dates. */
 export function dateAt(story: ProfileStory, seconds: number): number | null {
-  const index = story.scenes.findLastIndex(({ time }) => time <= seconds);
-  const from = story.scenes[Math.max(0, index)];
-  const to = story.scenes[index + 1];
+  const { births, scenes } = story;
+  const index = scenes.findLastIndex(({ time }) => time <= seconds);
+  // The dive starts at the first repository, and the return ends at the newest.
+  const from = scenes[index] ?? births[0];
+  const to = scenes[index + 1] ?? births.findLast(({ date }) => date !== null);
   const start = from?.date ?? null;
   const end = to?.date ?? null;
-  if (!from || start === null || end === null || index < 0) return start;
-  return lerp(start, end, smoothstep(0, 1, clamp((seconds - from.leave) / FLIGHT)));
+  if (start === null || end === null) return start;
+  const leave = scenes[index]?.leave ?? TITLE;
+  return lerp(start, end, smoothstep(0, 1, clamp((seconds - leave) / FLIGHT)));
 }

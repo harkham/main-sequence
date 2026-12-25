@@ -6,7 +6,7 @@ import {
   indexTree,
   parseOwner,
 } from '../src/github/explore.ts';
-import { type Body, mapLabels, mapLayout } from '../src/ui/skyMap.ts';
+import { type Body, mapLabels, mapLayout, NAMED, nameBeside } from '../src/ui/skyMap.ts';
 
 describe('the galaxy', () => {
   it.each([
@@ -123,5 +123,33 @@ describe('map layout', () => {
       expect(label.x + label.width).toBeLessThanOrEqual(width);
       expect(label.y + label.height).toBeLessThanOrEqual(height);
     }
+  });
+
+  it('shows a whole account, and names a small star without moving the other names', () => {
+    const items: Body[] = Array.from({ length: 209 }, (_, i) => ({
+      kind: 'repo',
+      name: `project-${i}`,
+      repo: `a/project-${i}`,
+      language: null,
+      stars: Math.max(0, 40 - i),
+      description: null,
+      fork: false,
+      archived: false,
+      createdAt: null,
+      pushedAt: null,
+    }));
+    const [width, height] = [900, 600];
+    const { bodies } = mapLayout(items, width, height);
+    expect(bodies).toHaveLength(209);
+    for (const [i, { x, y, radius }] of bodies.entries()) {
+      expect(Math.min(x, y, width - x, height - y)).toBeGreaterThan(radius);
+      for (const other of bodies.slice(0, i))
+        expect(Math.hypot(x - other.x, y - other.y)).toBeGreaterThan(8);
+    }
+    const names = mapLabels(bodies, 0, width, height, true);
+    expect(names.size).toBe(NAMED);
+    const more = nameBeside(names, bodies, 150, width, height);
+    expect(more.size).toBe(NAMED + 1);
+    for (const [i, label] of names) expect(more.get(i)).toBe(label);
   });
 });

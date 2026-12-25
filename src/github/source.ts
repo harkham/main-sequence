@@ -158,7 +158,7 @@ function cachedGalaxy(owner: string) {
   }
 }
 
-export async function loadGalaxy(
+async function loadPage(
   owner: string,
   signal: AbortSignal,
   more: boolean,
@@ -198,25 +198,49 @@ export async function loadGalaxy(
   }
 }
 
-/** A film covers every public repository, including pages beyond the first hundred. */
-export async function loadProfile(
-  owner: string,
-  signal: AbortSignal,
-  onPage: (count: number) => void,
-  recorded = false,
-): Promise<Profile> {
-  let account = await loadGalaxy(owner, signal, false, recorded);
-  while (account.next) {
-    onPage(account.items.length);
+interface AccountOptions {
+  signal: AbortSignal;
+  onPage: (count: number) => void;
+  recorded?: boolean;
+  /** Continue after the repositories that are already there. */
+  more?: boolean;
+}
+
+/** Pages of a hundred repositories that a galaxy reads in one go. */
+const PAGES = 10;
+
+/** Reads the pages up to `last`. Keeps what is there if GitHub stops halfway. */
+async function readPages(
+  account: Galaxy,
+  last: number,
+  { signal, onPage }: AccountOptions,
+): Promise<Galaxy> {
+  let result = account;
+  while (result.next && result.next <= last) {
+    onPage(result.items.length);
     try {
-      account = await loadGalaxy(owner, signal, true);
+      result = await loadPage(result.target, signal, true);
     } catch (error) {
       signal.throwIfAborted();
       if (!(error instanceof ObservationError)) throw error;
-      return { ...account, mode: 'profile', warning: error.message };
+      return { ...result, warning: error.message };
     }
   }
-  return { ...account, mode: 'profile' };
+  return result;
+}
+
+/** Every public repository, a thousand at a time for the largest organizations. */
+export async function loadGalaxy(owner: string, options: AccountOptions): Promise<Galaxy> {
+  const { signal, more = false, recorded } = options;
+  const account = await loadPage(owner, signal, more, recorded);
+  const read = (account.next ?? 1) - 1;
+  return readPages(account, Math.ceil(read / PAGES) * PAGES, options);
+}
+
+/** A film covers every public repository, however many there are. */
+export async function loadProfile(owner: string, options: AccountOptions): Promise<Profile> {
+  const account = await loadPage(owner, options.signal, false, options.recorded);
+  return { ...(await readPages(account, Infinity, options)), mode: 'profile' };
 }
 
 export async function loadDirectory(

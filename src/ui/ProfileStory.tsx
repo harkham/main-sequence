@@ -14,9 +14,9 @@ import { smoothstep } from '../core/physics.ts';
 import {
   dateAt,
   type ProfileStory as Film,
+  GATHERED,
   isOnStage,
   profileStory,
-  RETURN,
   sceneAt,
   TITLE,
 } from '../core/profile.ts';
@@ -43,7 +43,7 @@ export function ProfileStory({ view }: { view: Profile }) {
   /** The exact moment, for the picture. React only follows a few times a second. */
   const elapsed = useRef(time);
   const scene = sceneAt(story, time);
-  const summary = time >= story.finale + RETURN * 0.55;
+  const summary = time >= story.finale + GATHERED;
   const ended = time >= story.duration;
   const counts = story.births.findLast((birth) => birth.time <= time);
   const recorded = !!view.recorded;

@@ -421,6 +421,18 @@
 .body.repo {
   width: max(36px, calc(2 * var(--radius)));
 }
+.body.repo:not(.faint) {
+  z-index: 1;
+}
+.body.repo.faint {
+  width: max(20px, calc(2 * var(--radius)));
+}
+.body.repo.faint::before {
+  box-shadow: 0 0 7px 1px var(--tint);
+}
+.body.repo:is([data-active="true"], :focus-visible) {
+  z-index: 2;
+}
 .body.repo i {
   position: absolute;
   left: 50%;

@@ -5,7 +5,7 @@ import { anticipate } from '../github/source.ts';
 import { GalaxyDisc } from './GalaxyDisc.tsx';
 import { GitHubStars } from './GitHubStars.tsx';
 import { anchor } from './labels.ts';
-import { type Body, colourOf, drawMap, mapLabels, mapLayout } from './skyMap.ts';
+import { type Body, colourOf, drawMap, mapLabels, mapLayout, NAMED, nameBeside } from './skyMap.ts';
 import { useStore } from './store.ts';
 import './explorer.css';
 
@@ -43,6 +43,7 @@ function Heading({ view }: { view: Exploration }) {
           {plural(view.items.length, 'public repository', 'public repositories')}
           {view.next ? ' loaded' : ''} · <a href={`https://github.com/${target}`}>GitHub ↗</a>
         </p>
+        {view.warning && <p className="key">{view.warning}</p>}
         <button
           type="button"
           className="quiet play-profile"
@@ -111,7 +112,7 @@ export function Explorer({ view }: { view: Exploration }) {
   const observe = useStore((s) => s.observe);
   const galaxy = view.mode === 'galaxy';
   const shallow = !galaxy && view.shallow;
-  const limit = galaxy ? 12 : 24;
+  const limit = galaxy ? 1000 : 24;
   const filter = query.trim().toLowerCase();
   const filtered = useMemo(
     () =>
@@ -149,6 +150,17 @@ export function Explorer({ view }: { view: Exploration }) {
   }, [active, destination, selection, idle, view]);
   const chart = useRef<HTMLElement>(null);
   const select = (i: number) => setSelection(items[i]?.name ?? '');
+  const list = useRef<HTMLUListElement>(null);
+  /** Scrolls the list alone, never the page. */
+  const reveal = (row?: Element | null) => {
+    if (!list.current || !row) return;
+    const box = list.current.getBoundingClientRect();
+    const { top, bottom } = row.getBoundingClientRect();
+    if (top < box.top) list.current.scrollTop += top - box.top;
+    else if (bottom > box.bottom) list.current.scrollTop += bottom - box.bottom;
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, for a visitor who comes back
+  useEffect(() => reveal(list.current?.querySelector('[data-active="true"]')), []);
   const activate = (i: number, fromList = false) => {
     const item = items[i];
     select(i);
@@ -215,7 +227,10 @@ export function Explorer({ view }: { view: Exploration }) {
             <Sky
               items={items}
               selected={selected}
-              select={select}
+              select={(i) => {
+                select(i);
+                reveal(list.current?.children[i]);
+              }}
               activate={activate}
               destination={destination}
               owner={galaxy ? view.target : undefined}
@@ -237,7 +252,7 @@ export function Explorer({ view }: { view: Exploration }) {
             setSelection('');
           }}
         />
-        <ul key={page}>
+        <ul key={page} ref={list}>
           {items.map((item, i) => (
             <li key={item.name}>
               <button
@@ -379,9 +394,15 @@ function Sky({
   useEffect(() => {
     if (canvas.current && width) drawMap(canvas.current, layout, galaxy, width, height);
   }, [layout, galaxy, width, height]);
+  // The names of a galaxy stay where they are when another star is pointed at.
+  const focus = galaxy ? 0 : selected;
+  const names = useMemo(
+    () => mapLabels(layout.bodies, focus, width, height, galaxy),
+    [layout, focus, width, height, galaxy],
+  );
   const labels = useMemo(
-    () => mapLabels(layout.bodies, selected, width, height, galaxy),
-    [layout, selected, width, height, galaxy],
+    () => nameBeside(names, layout.bodies, selected, width, height),
+    [names, layout, selected, width, height],
   );
   return (
     <div
@@ -439,11 +460,14 @@ function Sky({
           if (!body) return null;
           const label = labels.get(i);
           const angle = Math.atan2(y - height / 2, x - width / 2);
+          const faint = galaxy && i >= NAMED;
           return (
             <button
               type="button"
               key={body.name}
-              className={`body ${body.kind}`}
+              className={`body ${body.kind}${faint ? ' faint' : ''}`}
+              // The list beside the map opens the same repositories.
+              tabIndex={faint ? -1 : undefined}
               data-repo={body.kind === 'repo' ? body.repo : undefined}
               aria-label={
                 galaxy ? `Open ${body.name} · ${destinations[destination]}` : `Select ${body.name}`
@@ -464,7 +488,9 @@ function Sky({
                 } as CSSProperties
               }
             >
-              {galaxy && <i aria-hidden="true" style={{ animationDelay: `${-i * 1.73}s` }} />}
+              {galaxy && (!faint || selected === i) && (
+                <i aria-hidden="true" style={{ animationDelay: `${-i * 1.73}s` }} />
+              )}
               {label && (
                 <span
                   style={{
