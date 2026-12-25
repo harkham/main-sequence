@@ -46,7 +46,7 @@ import { BrightStars, bakeSky, SKY_GAIN } from './sky.ts';
 import { StarBody } from './star.ts';
 import { Streams } from './streams.ts';
 import { Swarm } from './swarm.ts';
-import { defaults, type ViewOptions } from './view.ts';
+import type { Photo, ViewOptions } from './view.ts';
 
 const BLOOM = 0.8;
 /** Canvas pixels for each CSS pixel. More would cost frames, and show little. */
@@ -137,7 +137,6 @@ export class Engine {
     const noise = this.#noise;
     const sky = bakeSky(this.#renderer, noise, small ? 1024 : 1536);
     this.#scene.background = sky;
-    this.#renderer.info.autoReset = false;
     this.#createObservatory = () => {
       const observatory = new Observatory(noise, sky, small);
       this.#scene.add(observatory.group);
@@ -254,17 +253,14 @@ export class Engine {
   }
 
   render(state: StarState, delta: number, approach = 1, view: ViewOptions = {}) {
-    const life = this.#life;
-    if (!life) return;
+    if (!this.#life) return;
     this.#clock += delta * (this.#reducedMotion ? 0.12 : 1);
     const clock = this.#clock;
     const radius = displayRadius(state);
     const flash = this.#reducedMotion ? 0 : flashAt(state);
 
-    this.#renderer.info.reset();
-    const { layers = defaults, special, cinema } = view;
-    this.#stars.points.visible = layers.sky;
-    this.#scene.backgroundIntensity = layers.sky ? SKY_GAIN : 0;
+    const { special, cinema } = view;
+    this.#stars.points.visible = true;
     if (this.#observatory) {
       this.#observatory.group.visible = !!special;
       this.#observatory.shock.pass.enabled = false;
@@ -304,7 +300,6 @@ export class Engine {
       return;
     }
     const camera = cinema ? this.#cinema : this.#camera;
-    this.#pass.mainCamera = camera;
     this.#eye = camera;
     if (cinema) {
       const t = this.#reducedMotion ? 0 : state.time;
@@ -325,23 +320,81 @@ export class Engine {
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
     } else this.#moveCamera(state, delta, flash, approach);
-    this.#star.wireframe = layers.wireframe;
-    this.#planets.group.visible = layers.planets;
-    this.#streams.group.visible = layers.streams && !this.#reducedMotion;
-    const { stars } = life.history;
-    const gathering = state.time - BIRTH;
     const wanted = this.discreet ? 0.4 : 1;
     this.#presence = this.#presence ? lerp(wanted, this.#presence, Math.exp(-delta * 2.2)) : wanted;
+    const turn = Pulsar.angle(this.#clock, this.#reducedMotion);
+    this.#place(state, camera, this.#width / this.#height, this.#presence, turn);
+    if (this.#quality.observe(delta, this.#gas.layer.visible)) this.#applyRatio();
+    this.#gas.render(this.#renderer, camera);
+    this.#composer.render(delta);
+    if (!this.#warm) this.#warmUp();
+    view.capture?.(this.#renderer.domElement, state);
+  }
+
+  /** Takes a picture between two frames. The page does not see it. */
+  photograph(state: StarState, { width, height, ratio, middle, done }: Photo) {
+    if (!this.#life) return;
+    const camera = new PerspectiveCamera(34, width / height, 0.1, 500);
+    camera.setViewOffset(width, height, 0, height * (0.5 - middle), width, height);
+    // Low over the disc of a black hole, higher over the rings of a star.
+    const above = state.remnant === 'black-hole' ? 0.13 : 0.3;
+    camera.position
+      .set(-0.5, above, -0.87)
+      .setLength(cameraDistance(state) * (state.remnant === 'neutron-star' ? 1.05 : 1.28));
+    camera.up.set(0.2, 1, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+
+    const [pageWidth, pageHeight] = [this.#width, this.#height];
+    const { hovered, feast } = this;
+    this.hovered = null;
+    this.feast = undefined;
+    this.#width = width;
+    this.#height = height;
+    this.#planets.viewport.set(width, height);
+    this.#setRatio(ratio, 1);
+    if (this.#observatory) this.#observatory.group.visible = false;
+    this.#stars.points.visible = true;
+    // The beams of a pulsar lie across the picture, clear of the name.
+    this.#place(
+      state,
+      camera,
+      width / height,
+      1,
+      Math.atan2(-camera.position.x, -camera.position.z),
+    );
+    this.#gas.render(this.#renderer, camera);
+    this.#composer.render(0);
+    done(this.#renderer.domElement);
+
+    this.hovered = hovered;
+    this.feast = feast;
+    this.#width = pageWidth;
+    this.#height = pageHeight;
+    this.#planets.viewport.set(pageWidth, pageHeight);
+    this.#applyRatio();
+  }
+
+  /** Puts everything where a state of the star wants it, in front of a camera. */
+  #place(
+    state: StarState,
+    camera: PerspectiveCamera,
+    aspect: number,
+    presence: number,
+    turn: number,
+  ) {
+    const life = this.#life;
+    if (!life) return;
+    const clock = this.#clock;
+    const radius = displayRadius(state);
+    const flash = this.#reducedMotion ? 0 : flashAt(state);
+    this.#pass.mainCamera = camera;
+    this.#planets.group.visible = true;
+    this.#streams.group.visible = !this.#reducedMotion;
     this.#star.update(state, radius, flareAt(life, state), clock, camera);
     this.#planets.update(state, clock, this.hovered, camera.position, this.feast);
     if (this.#streams.group.visible) {
-      this.#streams.update(
-        life,
-        state,
-        layers.planets ? this.#planets.views() : [],
-        camera.position,
-        clock,
-      );
+      this.#streams.update(life, state, this.#planets.views(), camera.position, clock);
       this.#streams.faceCamera(camera);
     }
     this.#blast.update(blastAt(life, state));
@@ -351,31 +404,23 @@ export class Engine {
     this.#shadow = hole * 2.6;
     const around = swarmAround(state, radius);
     this.#swarm.update({
-      stars: layers.gazers ? stars : 0,
-      age: gathering,
+      stars: life.history.stars,
+      age: state.time - BIRTH,
       radius: around.radius,
-      room: Math.min(0.32, (0.55 * this.#width) / this.#height) * cameraDistance(state),
-      gain: around.left * (1 - 0.9 * flash) * this.#presence,
+      room: Math.min(0.32, 0.55 * aspect) * cameraDistance(state),
+      gain: around.left * (1 - 0.9 * flash) * presence,
       clock,
     });
     this.#pulsar.update(
       state.remnant === 'neutron-star' ? smoothstep(1.5, 6, state.ejecta) : 0,
-      Pulsar.angle(clock, this.#reducedMotion),
+      turn,
     );
     // Nothing must show through the star, nor through the shadow of the hole.
     const body = hole ? hole * 2.55 : radius;
     this.#solid = state.ignition > 0.35 ? body : 0;
     this.#veil = hole ? hole * VEIL : this.#solid;
-    this.#gas.update(layers.gas ? gasAt(state, this.#tint) : null, this.#solid, this.#seed, clock);
-    if (this.#quality.observe(delta, this.#gas.layer.visible)) this.#applyRatio();
-    this.#bloom.intensity = layers.bloom ? BLOOM + flash * 6 : 0;
-
-    this.#gas.render(this.#renderer, camera);
-    this.#composer.render(delta);
-    if (!this.#warm) this.#warmUp();
-    view.capture?.(this.#renderer.domElement, state);
-    const { calls, points } = this.#renderer.info.render;
-    view.stats?.(calls, points);
+    this.#gas.update(gasAt(state, this.#tint), this.#solid, this.#seed, clock);
+    this.#bloom.intensity = BLOOM + flash * 6;
   }
 
   /** The sine of the height of the camera above the disc of a black hole: negative from below. */
@@ -459,7 +504,10 @@ export class Engine {
 
   #applyRatio() {
     const quality = this.#quality.value;
-    const ratio = this.#highestRatio * quality;
+    this.#setRatio(this.#highestRatio * quality, quality);
+  }
+
+  #setRatio(ratio: number, quality: number) {
     this.#renderer.setPixelRatio(ratio);
     this.#composer.setSize(this.#width, this.#height);
     this.#gas.setSize(this.#width * quality, this.#height * quality);

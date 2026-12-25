@@ -1,10 +1,8 @@
 import { type CSSProperties, useState } from 'react';
-import { renderCard } from '../core/card.ts';
 import { captionAt, forecast, readings } from '../core/narrative.ts';
 import { paceAt } from '../core/pace.ts';
 import { gatheredAt } from '../core/stargazers.ts';
 import { summary } from '../core/studio.ts';
-import { slugOf } from '../github/atlas.ts';
 import { demoStar } from '../github/demo.ts';
 import { ProgressLine } from './CommitCount.tsx';
 import { Modes } from './Modes.tsx';
@@ -74,8 +72,8 @@ export function Panel() {
           {end ? (
             <>
               {end.lines[0]} {end.lines[2]}{' '}
-              <button type="button" className="ending" onClick={() => open('Story')}>
-                Your story ↗
+              <button type="button" className="ending" onClick={() => open('Share')}>
+                Share this star ↗
               </button>
             </>
           ) : (
@@ -116,11 +114,8 @@ export function Panel() {
   );
 }
 
-export function ShareButtons() {
-  const life = useStore((s) => s.life);
+export function CopyLink() {
   const [copied, setCopied] = useState(false);
-  const exploration = useStore((s) => s.exploration);
-
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -130,25 +125,9 @@ export function ShareButtons() {
       window.prompt('Copy this link', window.location.href);
     }
   };
-  const save = () => {
-    if (!life) return;
-    const url = URL.createObjectURL(new Blob([renderCard(life)], { type: 'image/svg+xml' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${slugOf(life.history.repo)}.svg`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
   return (
-    <>
-      {!exploration && life && (
-        <button type="button" onClick={save} title="An SVG portrait for your README">
-          Save card
-        </button>
-      )}
-      <button type="button" onClick={copy}>
-        <span aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</span>
-      </button>
-    </>
+    <button type="button" onClick={copy}>
+      <span aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</span>
+    </button>
   );
 }

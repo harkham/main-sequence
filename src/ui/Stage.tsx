@@ -38,11 +38,7 @@ export function Stage() {
       // Warm the shaders once, then leave the GPU free until the final approach.
       if (flight?.rendered && flight.approach === 0) return;
       // Do not start the story before there is something to see.
-      if (
-        (!studio || studio.tool === 'Cinema' || studio.tool === 'Behind the scenes') &&
-        !flight &&
-        (view.current || drawing !== 'ok')
-      )
+      if ((!studio || studio.tool === 'Cinema') && !flight && (view.current || drawing !== 'ok'))
         advance(delta);
       const beam = view.current?.(delta);
       hear(() => starScene(useStore.getState(), beam));
@@ -200,6 +196,11 @@ function createView(
       loaded = life;
     }
     engine.discreet = !!intro;
+    const photo = studio?.view.photo;
+    if (studio && photo) {
+      studio.view.photo = undefined;
+      engine.photograph(stateAt(life, life.duration), photo);
+    }
     engine.render(stateAt(life, time), delta, flight?.approach, studio?.view);
     tide.shadow = engine.shadow;
     tide.tilt = engine.tilt;

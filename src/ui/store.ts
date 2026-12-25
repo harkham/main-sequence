@@ -39,7 +39,7 @@ export interface Pending {
   retryAt?: number | null;
 }
 
-export type Tool = 'Compare' | 'Cinema' | 'Planets' | 'Future' | 'Behind the scenes' | 'Story';
+export type Tool = 'Compare' | 'Cinema' | 'Planets' | 'Future' | 'Share';
 export interface Studio {
   tool: Tool;
   companion?: string;

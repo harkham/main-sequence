@@ -455,7 +455,8 @@ test.describe('the sound', () => {
 test('saves a card for a README', async ({ page }) => {
   await page.goto('./?repo=atom/atom');
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save card' }).click();
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await page.getByRole('button', { name: 'SVG for a README' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('atom__atom.svg');
   expect(await readFile(await file.path(), 'utf8')).toContain('atom/atom is a pulsar');

@@ -505,43 +505,63 @@ body:has(.studio[open]) {
   line-height: 1.15;
   margin: 6px 0;
 }
-.layers {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  margin: 12px 0;
-}
-.layers label {
-  margin: 0;
+.share {
   display: flex;
-  gap: 6px;
+  flex: 1;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
+  gap: 20px;
+  max-width: 100%;
+  padding: 4px var(--gutter) 22px;
 }
-.inspect svg {
+.share .poster {
+  position: relative;
+  width: min(100%, 520px, calc((100dvh - 178px) * 0.8));
+  min-width: 180px;
+  aspect-ratio: 4 / 5;
+  border-radius: 14px;
+  background: #05070d;
+  box-shadow:
+    0 0 0 1px #ffffff26,
+    0 24px 70px #000c,
+    0 0 110px color-mix(in srgb, var(--starlight) 24%, transparent);
+}
+.share img {
   display: block;
   width: 100%;
-  max-height: 14vh;
-  background: #02050e;
-  border-radius: 10px;
-  margin: 8px 0;
+  height: auto;
+  border-radius: inherit;
+  animation: develop 0.7s;
 }
-.inspect pre {
-  font-size: 0.77rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: #aed9fc;
+.share .poster p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 20px;
+  text-align: center;
+  color: #ced6e7;
 }
-.story-card {
-  width: 680px;
+.share .buttons {
+  /* Above the shadow of the card. */
+  position: relative;
+  flex-wrap: wrap;
+  justify-content: center;
 }
-.studio .story-card {
-  margin: auto;
+.app[data-tool="Share"] .stage::after {
+  background: #000a;
 }
-.story-card img {
-  display: block;
-  border-radius: 12px;
-  width: 100%;
-  margin-bottom: 14px;
+@keyframes develop {
+  from {
+    opacity: 0;
+    filter: brightness(2.4) blur(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .share img {
+    animation: none;
+  }
 }
 /* Cinema: nothing but the picture. A thin line comes with the mouse, and leaves with it. */
 .studio:has(.cinema)::backdrop {
@@ -734,10 +754,6 @@ body:has(.studio[open]) {
   .studio .side {
     margin: auto auto 12px;
   }
-  .studio .inspect {
-    max-height: 52dvh;
-    overflow: auto;
-  }
 }
 @media (max-width: 560px) {
   /* Room for two whole names. */
@@ -776,10 +792,6 @@ body:has(.studio[open]) {
 @media (min-aspect-ratio: 1 / 1) {
   .studio .side {
     max-height: calc(100dvh - 106px);
-    overflow: auto;
-  }
-  .studio .inspect pre {
-    max-height: 6em;
     overflow: auto;
   }
 }

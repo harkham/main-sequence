@@ -1,25 +1,23 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { renderCard } from '../core/card.ts';
 import { dateOfWeek, formatMass, formatMonth, plural } from '../core/format.ts';
 import { buildLife, type Life, stateAt } from '../core/life.ts';
 import { stageName } from '../core/narrative.ts';
 import { FIRST_LIGHT } from '../core/physics.ts';
-import { FINISH, pairAt, project, projectionStart, summary, threshold } from '../core/studio.ts';
-import { slugOf } from '../github/atlas.ts';
+import { FINISH, pairAt, project, projectionStart, threshold } from '../core/studio.ts';
 import { loadHistory } from '../github/source.ts';
 import type { ViewOptions } from '../render/view.ts';
-import { Cinema, download } from './Cinema.tsx';
+import { Cinema } from './Cinema.tsx';
 import { CommitCount } from './CommitCount.tsx';
 import { Duel } from './Duel.tsx';
 import { Encounter } from './Encounter.tsx';
 import { GitHubStars } from './GitHubStars.tsx';
-import { Inspector } from './Inspector.tsx';
 import { type Names, PairFields, resolvePair } from './Pair.tsx';
+import { Share } from './Share.tsx';
 import { SoundButton } from './SoundButton.tsx';
 import { prefersReducedMotion, type Studio, type Tool, useStore } from './store.ts';
 import { Worlds } from './Worlds.tsx';
 
-const tools: Tool[] = ['Cinema', 'Compare', 'Planets', 'Future', 'Behind the scenes', 'Story'];
+const tools: Tool[] = ['Cinema', 'Compare', 'Planets', 'Future', 'Share'];
 export default function StudioPanel({ studio }: { studio: Studio }) {
   const ref = useRef<HTMLDialogElement>(null);
   const life = useStore((s) => s.life);
@@ -60,15 +58,14 @@ export default function StudioPanel({ studio }: { studio: Studio }) {
           </button>
         </header>
       )}
-      {drawing !== 'ok' && tool !== 'Story' && (
+      {drawing !== 'ok' && tool !== 'Share' && (
         <p className="gpu">3D unavailable · WebGL 2 required</p>
       )}
       {tool === 'Compare' && <Binary life={life} studio={studio} />}
       {tool === 'Planets' && <Worlds life={life} studio={studio} />}
       {tool === 'Future' && <Future life={life} view={view} />}
-      {tool === 'Story' && <Story life={life} />}
+      {tool === 'Share' && <Share life={life} view={view} />}
       {tool === 'Cinema' && <Cinema life={life} view={view} />}
-      {tool === 'Behind the scenes' && <Inspector view={view} />}
     </dialog>
   );
 }
@@ -401,46 +398,6 @@ function Future({ life, view }: Props) {
             : 'This project was already inactive.'}
         </p>
       )}
-    </section>
-  );
-}
-
-function Story({ life }: { life: Life }) {
-  const { title, lines } = summary(life);
-  const image = renderCard(life, { title, lines });
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    const text = [life.history.repo, title, ...lines, location.href].join('\n');
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-    } catch {
-      window.prompt('Copy your story', text);
-    }
-  };
-  return (
-    <section className="deck story-card">
-      <img
-        alt={[title, ...lines].join('. ')}
-        src={`data:image/svg+xml,${encodeURIComponent(image)}`}
-      />
-      <div className="buttons">
-        <button
-          type="button"
-          className="primary"
-          onClick={() =>
-            download(
-              new Blob([image], { type: 'image/svg+xml' }),
-              `${slugOf(life.history.repo)}-story.svg`,
-            )
-          }
-        >
-          Save story
-        </button>
-        <button type="button" onClick={copy}>
-          {copied ? 'Copied' : 'Copy story & link'}
-        </button>
-      </div>
     </section>
   );
 }

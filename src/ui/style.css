@@ -793,8 +793,7 @@ main {
 
 .panel > .modes {
   display: grid;
-  /* The fifth name is the longest. */
-  grid-template-columns: repeat(4, 1fr) 1.35fr 1fr;
+  grid-template-columns: repeat(5, 1fr);
   width: 100%;
   margin: 4px 0 8px;
 }
@@ -868,6 +867,12 @@ main {
   fill: #0b0d13;
 }
 
+.modes .card {
+  fill: #0b0f1a;
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+
 .modes .shade {
   fill: rgb(5 7 18 / 0.5);
 }
@@ -896,8 +901,8 @@ main {
   .panel > .modes {
     --sag: 5.4px;
     top: -10px;
-    grid-template-columns: repeat(6, 1fr);
-    width: min(740px, 54vw);
+    grid-template-columns: repeat(5, 1fr);
+    width: min(620px, 48vw);
     margin: 0;
   }
 
@@ -918,8 +923,8 @@ main {
     left: 0;
     display: block;
     width: 100%;
-    /* Three columns from the top. */
-    height: calc(9 * var(--sag));
+    /* Two and a half columns from the top. */
+    height: calc(6.25 * var(--sag));
     overflow: visible;
     pointer-events: none;
     mask: linear-gradient(to right, transparent, #000 25%, #000 75%, transparent);

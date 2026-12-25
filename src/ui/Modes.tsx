@@ -56,30 +56,17 @@ const TOOLS: readonly { tool: Tool; hint: string; picture: ReactNode }[] = [
     ),
   },
   {
-    tool: 'Behind the scenes',
-    hint: 'Take the picture apart',
+    tool: 'Share',
+    hint: 'Make a card of this star',
     picture: (
       <>
-        <path className="lit" d="M20 5.500a14.5 14.5 0 0 0 0 29z" />
-        <circle className="line" cx="20" cy="20" r="14.5" />
         <path
-          className="line"
-          d="M20 5.500v29M20 5.500c10 8 10 21 0 29M34.5 20H20M32.5 12.700H20M32.5 27.300H20"
+          className="card"
+          d="M10 4.500h20a3 3 0 0 1 3 3v25a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3v-25a3 3 0 0 1 3-3z"
         />
-      </>
-    ),
-  },
-  {
-    tool: 'Story',
-    hint: 'Save the story as a picture',
-    picture: (
-      <>
-        <path className="line" d="M5 28L13 14L22 21L33 8M22 21L30 32" />
-        <circle className="lit" cx="5" cy="28" r="2.8" />
-        <circle className="blue" cx="13" cy="14" r="3.6" />
-        <circle className="lit" cx="22" cy="21" r="4.8" />
-        <circle className="rose" cx="33" cy="8" r="3.4" />
-        <circle className="lit" cx="30" cy="32" r="2.5" />
+        <circle className="glow" cx="20" cy="16.5" r="9.5" />
+        <circle className="lit" cx="20" cy="16.5" r="6" />
+        <path className="line" d="M12 30.500h16" />
       </>
     ),
   },

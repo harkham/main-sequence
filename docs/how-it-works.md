@@ -40,7 +40,7 @@ VS Code collapsed in 2019 and three.js in 2022. [Linux](https://harkham.github.i
 
 The bar under the star is the whole life of the project, drawn as a spectrum: one line for each week of commits. Playback speeds up when nothing new happens, and slows down before the next event. The _Atlas_ places every star on a Hertzsprung-Russell diagram, the chart astronomers use to compare real ones.
 
-_Save card_ exports a portrait for your own README, and so does `pnpm card owner/name > star.svg`:
+**Share**, among the tools above the star, makes a card to post. Its **SVG for a README** button exports a smaller portrait for your own README, and so does `pnpm card owner/name > star.svg`:
 
 |                                                                                                                     |                                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -94,8 +94,7 @@ Open a repository and choose a tool above its star, or above its name on a phone
 - **Cinema** follows the star with a moving camera, in full screen and without any text, and slows down supernovas. Move the mouse to show a thin timeline, or use the space bar and the arrow keys. **Escape** leaves. The round **Record 9:16** button records from the current frame to the end or until you choose **Stop & save**. The browser crops the scene, adds counts and captions and saves a 720 × 1280 WebM or MP4 locally, with the sound if it is on, at full level whatever your volume. This needs WebGL 2, canvas capture and MediaRecorder. Frame rate depends on the device.
 - **Planets** visits the most active contributors. Drag or swipe from one to the next, use the arrow keys, or pick one in the row at the bottom. Clicking a planet in the regular view starts from that one. The login seeds the terrain and ring tilt, and the number of commits sets its relative size. **Visit galaxy** opens the contributor’s public projects.
 - **Future** appends up to fifty years of hypothetical weekly activity to a copy of the snapshot. Set the rate to zero to see the star run out of fuel. Closing the tool restores the original history.
-- **Behind the scenes** exposes the live frame rate, draw calls, rendered points, mesh and individual effects. Move a ray past the horizon in a cross-section of the black-hole shader and explore the GLSL source.
-- **Story** exports an illustrated SVG and copies a summary with the original repository view’s link. The longest silence counts only whole inactive weeks between two active weeks.
+- **Share** makes a 1080 × 1350 PNG of the star as it is today. The 3D scene is photographed once, with its own camera and three times finer than usual, then the browser adds the name, the counts and the spectrum of the whole life. **Send to…** appears where the system can share files, and **Copy link** opens the same star. Without WebGL 2 the card shows a simple drawing. The longest silence counts only whole inactive weeks between two active weeks.
 
 Meteor trails reconstruct activity from weekly totals. Busy weeks are bundled to bound the number of particles, so the trails do not identify individual commits or their exact times. The recorded highlights include expanding waves for major releases and expanding shells for rewrites. The planet portraits, collision outcomes and future scenarios are artistic simulations.
 

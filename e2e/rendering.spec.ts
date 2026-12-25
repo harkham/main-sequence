@@ -317,3 +317,26 @@ test('draws the duel, its impact and the star that is left', async ({ page }) =>
   }
   expect(errors).toEqual([]);
 });
+
+test('photographs the star for its card, and leaves the page as it was', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors = await open(page, 'repo=sveltejs/svelte');
+  const canvas = page.locator('.stage canvas');
+  const size = () => canvas.evaluate((c: HTMLCanvasElement) => [c.style.width, c.style.height]);
+  const before = await size();
+  await page.addStyleTag({ content: 'main { display: block !important }' });
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  const card = page.locator('.poster img');
+  await expect(card).toBeVisible({ timeout: 120_000 });
+  expect(await size()).toEqual(before);
+  // The middle of the card is the star, in its own colour: blue.
+  const [red = 0, , blue = 0] = await card.evaluate((image: HTMLImageElement) => {
+    const small = new OffscreenCanvas(1, 1);
+    const context = small.getContext('2d');
+    context?.drawImage(image, 480, 530, 120, 120, 0, 0, 1, 1);
+    return [...(context?.getImageData(0, 0, 1, 1).data ?? [])];
+  });
+  expect(blue).toBeGreaterThan(120);
+  expect(blue).toBeGreaterThan(red);
+  expect(errors).toEqual([]);
+});

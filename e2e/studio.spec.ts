@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { mockGitHub } from './github.ts';
@@ -58,20 +59,25 @@ test('the future is reversible and never replaces the repository', async ({ page
   await expect(page.locator('.panel .commit-count')).toContainText('21,884 commits');
   await expect(page).toHaveURL(/repo=react\/react$/);
 });
-test('the studio works on a phone and exports a personal story', async ({ page }) => {
+test('the studio works on a phone and exports a card', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 720 });
   await press(page, 'Compare');
   await press(page, 'Planets');
   expect((await new AxeBuilder({ page }).include('.studio').analyze()).violations).toEqual([]);
-  await press(page, 'Behind the scenes');
-  await page.getByLabel('Surface mesh').check();
-  await page.getByLabel('Shader').selectOption('hole');
-  await expect(page.locator('pre')).toContainText('vec3 pull');
-  await press(page, 'Story');
+  await press(page, 'Share');
+  const card = page.getByRole('img', { name: /^react\/react: .+ First light in/ });
+  await expect(card).toBeVisible();
+  const shape = await card.boundingBox();
+  expect((shape?.width ?? 0) / (shape?.height ?? 1)).toBeCloseTo(0.8, 2);
+  expect(shape?.width).toBeLessThanOrEqual(360);
   expect((await new AxeBuilder({ page }).include('.studio').analyze()).violations).toEqual([]);
   const download = page.waitForEvent('download');
-  await press(page, 'Save story');
-  expect((await download).suggestedFilename()).toBe('react__react-story.svg');
+  await press(page, 'Download card');
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('react__react.png');
+  // The header of a PNG holds its size.
+  const png = await readFile(await file.path());
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350]);
 });
 
 test('goes from planet to planet with the buttons, the keyboard and a drag', async ({ page }) => {
@@ -137,8 +143,8 @@ test('the tools and the state of the star are in the scene, clear of the text', 
   await page.setViewportSize({ width: 360, height: 740 });
   expect((await box('.modes')).height).toBeLessThan(90);
   expect((await box('.modes button:last-child')).right).toBeLessThanOrEqual(360);
-  await press(page, 'Story');
-  await expect(page.locator('.story-card')).toBeVisible();
+  await press(page, 'Share');
+  await expect(page.locator('.poster img')).toBeVisible();
 });
 
 test('the large repository title leaves Compare clickable after resizing', async ({ page }) => {

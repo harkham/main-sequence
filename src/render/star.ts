@@ -279,10 +279,6 @@ export class StarBody {
     this.group.add(this.#sphere, this.#halo);
   }
 
-  set wireframe(value: boolean) {
-    this.#surface.wireframe = value;
-  }
-
   set seed(seed: number) {
     this.#uniform(this.#surface, 'uSeed').value = seed;
     this.#uniform(this.#corona, 'uSeed').value = seed;

@@ -90,21 +90,7 @@ function dustCloud({ repo }: Life['history'], commits: number, light: string) {
 }
 
 /** A self-contained SVG portrait of a star, made to be shown in a README. */
-export function renderCard(life: Life, story?: { title: string; lines: string[] }): string {
-  const height = story ? HEIGHT + 184 : HEIGHT;
-  const ending = story
-    ? `<rect y="${HEIGHT}" width="${WIDTH}" height="184" fill="#090d18"/>
-<text x="28" y="243" font-size="24" font-weight="700">${escapeXml(story.title)}</text>
-${story.lines
-  .slice(0, 3)
-  .map(
-    (line, i) =>
-      `<text class="q" x="28" y="${278 + 27 * i}" font-size="18">${escapeXml(line)}</text>`,
-  )
-  .join('')}
-<text x="610" y="361" text-anchor="end" font-size="14">Main Sequence</text>`
-    : '';
-
+export function renderCard(life: Life): string {
   const state = stateAt(life, life.duration);
   const { history } = life;
   const [owner = '', name = ''] = history.repo.split('/');
@@ -150,7 +136,7 @@ ${story.lines
       ? `${crowd.back}${dustCloud(history, state.commits, glow)}${crowd.front}`
       : `${around.back}${crowd.back}<circle cx="520" cy="86" r="${radius.toFixed(1)}" fill="url(#s)"/>${crowd.front}${around.front}`;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" role="img" aria-label="${escapeXml(description)}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(description)}">
 <defs>
 <radialGradient id="g"><stop offset="0" stop-color="${glow}" stop-opacity="${hole ? shine * 0.75 : 0.75}"/><stop offset=".35" stop-color="${glow}" stop-opacity="${hole ? shine * 0.22 : 0.22}"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient>
 <radialGradient id="s"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="${glow}"/><stop offset="1" stop-color="${rim}"/></radialGradient>
@@ -168,7 +154,7 @@ ${body}
 <text x="28" y="128" font-size="17" font-weight="600" style="fill:${glow}">${escapeXml(condition ? `${stage},${condition}` : `${stage}${feeding}`)}</text>
 <text class="q" x="28" y="152" font-size="14">${escapeXml(`${formatMass(state.mass)}, ${state.temperature > 0 && !cloud ? `${formatTemperature(state.temperature)}, ` : ''}${plural(history.totalCommits, 'commit')}${history.stars ? `, ${plural(history.stars, 'GitHub star')}` : ''}`)}</text>
 ${lines}
-</g>${ending}
+</g>
 </svg>
 `;
 }
