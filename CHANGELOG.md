@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.17.0](https://github.com/harkham/main-sequence/compare/v0.16.0...v0.17.0) (2026-12-25)
+
+
+### Features
+
+* add full-screen cinema, contributor worlds and repository suggestions ([2e39bf8](https://github.com/harkham/main-sequence/commit/2e39bf80d430b4031521d83c9fb710dab08cd367))
+* draw duels like collisions, with a live balance and its reasons ([2735075](https://github.com/harkham/main-sequence/commit/2735075da15576b6e1739bb0b277704d575db828))
+* let two repositories duel in orbit as their commit activity changes ([271946f](https://github.com/harkham/main-sequence/commit/271946f17293afb1d8a4b0670e225ebaddc8408c))
+
+
+### Bug fixes
+
+* close the seam between two merging stars of different sizes ([e96b2df](https://github.com/harkham/main-sequence/commit/e96b2df73e6fde4f2b5d19e95d15e1075969de57))
+* keep the titles of a duel in step with its bar ([f5fcb87](https://github.com/harkham/main-sequence/commit/f5fcb87ee252d0435ef06fc846ec0ba40bafd4fc))
+
 ## [0.16.0](https://github.com/harkham/main-sequence/compare/v0.15.0...v0.16.0) (2026-12-24)
 
 
