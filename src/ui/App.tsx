@@ -8,7 +8,7 @@ import { Explorer } from './Explorer.tsx';
 import { Guide } from './Guide.tsx';
 import { HoleSize } from './HoleSize.tsx';
 import { Intro } from './Intro.tsx';
-import { CopyLink, Panel } from './Panel.tsx';
+import { Panel } from './Panel.tsx';
 import { ProfileStory } from './ProfileStory.tsx';
 import { Loading, Search } from './Search.tsx';
 import { SoundButton } from './SoundButton.tsx';
@@ -104,7 +104,6 @@ export function App() {
         </button>
         {!intro && <Search />}
         <nav>
-          {!intro && <CopyLink />}
           <Guide />
           <button type="button" onClick={() => setAtlasOpen(true)}>
             Atlas

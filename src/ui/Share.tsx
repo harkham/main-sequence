@@ -4,7 +4,6 @@ import type { Life } from '../core/life.ts';
 import { slugOf } from '../github/atlas.ts';
 import type { ViewOptions } from '../render/view.ts';
 import { download } from './Cinema.tsx';
-import { CopyLink } from './Panel.tsx';
 import { drawPoster, HEIGHT, inWords, MIDDLE, WIDTH } from './poster.ts';
 import { useStore } from './store.ts';
 
@@ -105,5 +104,23 @@ export function Share({ life, view }: { life: Life; view: ViewOptions }) {
         </button>
       </div>
     </section>
+  );
+}
+
+function CopyLink() {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      window.prompt('Copy this link', window.location.href);
+    }
+  };
+  return (
+    <button type="button" onClick={copy}>
+      <span aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</span>
+    </button>
   );
 }

@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { captionAt, forecast, readings } from '../core/narrative.ts';
 import { paceAt } from '../core/pace.ts';
 import { gatheredAt } from '../core/stargazers.ts';
@@ -111,23 +111,5 @@ export function Panel() {
         </div>
       )}
     </article>
-  );
-}
-
-export function CopyLink() {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      window.prompt('Copy this link', window.location.href);
-    }
-  };
-  return (
-    <button type="button" onClick={copy}>
-      <span aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</span>
-    </button>
   );
 }
