@@ -113,6 +113,7 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
     request.current = controller;
     setError('');
     setLoading(true);
+    setNames(wanted);
     const load = async (repo: string) => {
       const here = [life, ...(pair ?? [])].find((l) => sameRepo(l.history.repo, repo));
       if (here) return here.hypothetical ? buildLife(here.history) : here;
@@ -128,7 +129,12 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
         throw new Error('Choose two different repositories.');
       for (const one of [first, second]) if (!one.light) throw new Error(tooThin(one));
       setPair([first, second]);
-      setNames([first.history.repo, second.history.repo]);
+      // What was typed during the wait is the next pair.
+      setNames((now) =>
+        now[0] === wanted[0] && now[1] === wanted[1]
+          ? [first.history.repo, second.history.repo]
+          : now,
+      );
       setProgress(1);
       setPlaying(false);
       setCollision(null);
@@ -146,6 +152,13 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
     void compare(names, encounter);
     return () => request.current?.abort();
   }, []);
+  /** The fields may name another pair than the one on screen. */
+  const play = (film: 'collision' | 'duel') => {
+    setPlaying(false);
+    if (!pair?.every((l, i) => sameRepo(l.history.repo, names[i] ?? ''))) void compare(names, film);
+    else if (film === 'duel') setDueling(true);
+    else fall();
+  };
   const states = useMemo(() => (pair ? pairAt(...pair, progress) : null), [pair, progress]);
   const seconds = useRef(0);
   const labels = useRef<(HTMLSpanElement | null)[]>([]);
@@ -277,19 +290,15 @@ function Binary({ life, studio }: { life: Life; studio: Studio }) {
                 setProgress(Number(e.target.value));
               }}
             />
-            <button type="button" className="primary" disabled={loading} onClick={fall}>
-              Collide
-            </button>
             <button
               type="button"
+              className="primary"
               disabled={loading}
-              onClick={() => {
-                setPlaying(false);
-                if (pair.every((l, i) => sameRepo(l.history.repo, names[i] ?? '')))
-                  setDueling(true);
-                else void compare(names, 'duel');
-              }}
+              onClick={() => play('collision')}
             >
+              Collide
+            </button>
+            <button type="button" disabled={loading} onClick={() => play('duel')}>
               Duel
             </button>
           </div>

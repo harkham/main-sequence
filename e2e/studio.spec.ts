@@ -27,6 +27,28 @@ test('compares recorded histories, scrubs both, collides and restores', async ({
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'react' })).toBeVisible();
 });
+test('keeps the repository typed while the first pair loads, and plays that one', async ({
+  page,
+}) => {
+  let answer = () => {};
+  const ready = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route('**/stars/torvalds__linux.json', async (route) => {
+    await ready;
+    await route.continue();
+  });
+  await press(page, 'Compare');
+  const second = page.getByLabel('Second repository');
+  await second.fill('sveltejs/svelte');
+  answer();
+  await expect(page.locator('.pair-data')).toContainText('torvalds/linux');
+  await expect(second).toHaveValue('sveltejs/svelte');
+  await press(page, 'Collide');
+  await expect(page.locator('.encounter-title')).toContainText('react/react × sveltejs/svelte');
+  await press(page, 'Reset orbits');
+  await expect(page.locator('.pair-data')).toContainText('sveltejs/svelte');
+});
 test('the future is reversible and never replaces the repository', async ({ page }) => {
   await press(page, 'Future');
   await expect(page.locator('.side h2')).toHaveText('Black hole');
