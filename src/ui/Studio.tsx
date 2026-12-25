@@ -33,6 +33,20 @@ export default function StudioPanel({ studio }: { studio: Studio }) {
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
   }, []);
+  // Safari puts a page that goes full screen in front of the dialogs that were open.
+  useEffect(() => {
+    const onChange = () => {
+      const dialog = ref.current;
+      if (!document.fullscreenElement || !dialog?.open) return;
+      const focused = document.activeElement;
+      dialog.close();
+      dialog.showModal();
+      if (focused instanceof HTMLElement && dialog.contains(focused))
+        focused.focus({ preventScroll: true });
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
   if (!life) return null;
   return (
     <dialog ref={ref} className="studio" aria-label="Repository studio" onCancel={() => open(null)}>

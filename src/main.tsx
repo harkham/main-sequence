@@ -4,12 +4,15 @@ import './ui/studio.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App.tsx';
+import { Rescue } from './ui/Rescue.tsx';
 
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <Rescue>
+        <App />
+      </Rescue>
     </StrictMode>,
   );
 }

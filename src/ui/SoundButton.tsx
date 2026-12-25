@@ -11,6 +11,8 @@ export function SoundButton() {
   const { on, volume, toggle, setVolume, wake } = useSound();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  /** What pressed the button. The click itself does not say it in every Safari. */
+  const pressedBy = useRef('');
   const loud = on && volume > 0;
 
   useEffect(() => {
@@ -52,9 +54,12 @@ export function SoundButton() {
         aria-pressed={loud}
         aria-label="Sound"
         title={loud ? 'Turn the sound off (M)' : 'Turn the sound on (M)'}
-        onClick={({ nativeEvent }) => {
-          const { pointerType } = nativeEvent as globalThis.PointerEvent;
-          const hovers = pointerType !== 'touch' && pointerType !== 'pen';
+        onPointerDown={({ pointerType }) => {
+          pressedBy.current = pointerType;
+        }}
+        onClick={() => {
+          const hovers = pressedBy.current !== 'touch' && pressedBy.current !== 'pen';
+          pressedBy.current = '';
           if (loud && !open && !hovers) wake();
           else toggle();
           setOpen(true);
