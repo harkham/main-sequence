@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/harkham/main-sequence/compare/v0.19.0...v0.20.0) (2026-12-25)
+
+
+### Features
+
+* say why each star of a film thrives, swells or dies, in a shorter visit ([618e453](https://github.com/harkham/main-sequence/commit/618e453f6c7ede43d7f196882277902f8b1f6105))
+
 ## [0.19.0](https://github.com/harkham/main-sequence/compare/v0.18.0...v0.19.0) (2026-12-25)
 
 
