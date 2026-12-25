@@ -138,7 +138,8 @@ test('the tools and the state of the star are in the scene, clear of the text', 
       expect(Math.abs(x + wide / 2 - 0.67 * width)).toBeLessThan(2);
     expect(modes.right).toBeLessThanOrEqual(width);
     expect(modes.bottom).toBeLessThan(0.27 * height);
-    expect(caption.bottom).toBeLessThanOrEqual((await box('.timeline')).y);
+    // Clear of the names that open above the timeline too.
+    expect(caption.bottom).toBeLessThanOrEqual((await box('.events button:first-child span')).y);
     expect(caption.x).toBeGreaterThan((await box('.readings')).right);
   }
   // A phone shows them all on one line.

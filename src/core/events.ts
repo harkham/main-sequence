@@ -63,7 +63,9 @@ export function findEvents(life: Life): LifeEvent[] {
   return kept.sort((a, b) => a.at - b.at);
 }
 
-const month = (life: Life, week: number) => formatMonth(dateOfWeek(life.history.startWeek, week));
+/** A line never breaks between a month and its year. */
+const month = (life: Life, week: number) =>
+  formatMonth(dateOfWeek(life.history.startWeek, week)).replace(' ', '\u00a0');
 
 function ignition(life: Life, week: number): Candidate {
   return {

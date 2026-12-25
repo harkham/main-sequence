@@ -935,28 +935,54 @@ main {
     stroke-width: 1.5;
   }
 
+  /* Straight on the sky, like the rest of the page. */
   .panel > .caption {
-    bottom: 6px;
+    /* The name of an event on the timeline opens just below. */
+    bottom: 30px;
     width: max-content;
-    max-width: min(540px, 44vw);
+    max-width: min(480px, 44vw);
     min-height: 0;
     margin: 0;
-    padding: 12px 24px 14px;
-    border-radius: 14px;
-    background-color: rgb(2 5 10 / 0.62);
     text-align: center;
   }
 
+  /* Shade without an edge, for the rings and the flares that pass behind. */
+  .panel > .caption::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -30px -110px -42px;
+    background: radial-gradient(
+      closest-side,
+      rgb(2 5 10 / 0.84),
+      rgb(2 5 10 / 0.7) 42%,
+      rgb(2 5 10 / 0.3) 72%,
+      transparent
+    );
+    pointer-events: none;
+  }
+
   .panel > .caption h2 {
-    font-size: clamp(1.6rem, 2.3vw, 2.2rem);
-    letter-spacing: -0.02em;
+    font-size: clamp(1.9rem, 3vw, 2.85rem);
+    font-weight: 750;
+    line-height: 1;
+    letter-spacing: -0.035em;
+    text-shadow:
+      0 1px 5px #000,
+      0 0 14px #000a;
   }
 
   .panel > .caption p {
     max-width: none;
-    margin-top: 4px;
-    font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+    /* Two lines, or the title would jump with each text. */
+    min-height: 2.8em;
+    margin-top: 8px;
+    font-size: clamp(1rem, 1.25vw, 1.125rem);
+    font-weight: 500;
     line-height: 1.4;
+    text-shadow:
+      0 0 3px #000,
+      0 0 12px #000;
     text-wrap: balance;
   }
 
