@@ -9,6 +9,8 @@ import type { Sound } from './dsp.ts';
 
 /** Seconds for a level to follow the picture. */
 const FOLLOW = 0.12;
+/** The same, for a sound that is left behind. */
+const LEAVE = 0.22;
 
 type Loop = 'deep' | 'wind' | 'fire' | 'disc';
 
@@ -192,8 +194,8 @@ export class Mixer {
     this.#turn(this.#pulse.gain.gain, level, now, 0.06);
   }
 
-  /** `late` is how many seconds ago it should have started. */
-  play(cue: Cue, now: number, late = 0) {
+  /** `late` is how many seconds ago it should have started, `end` when it has to fade. */
+  play(cue: Cue, now: number, late = 0, end = Infinity) {
     const { sound, level, pan = 0, rate = 1, from = 0, tied = false } = cue;
     const buffer = this.#buffers.get(sound);
     if (!buffer) return;
@@ -211,7 +213,12 @@ export class Mixer {
     panner.pan.value = Math.max(-1, Math.min(1, pan));
     source.connect(gain).connect(panner).connect(this.#front);
     source.start(now, Math.max(0, offset));
-    const ends = now + (buffer.duration - offset) / rate;
+    let ends = now + (buffer.duration - offset) / rate;
+    if (end < ends) {
+      gain.gain.setTargetAtTime(0, Math.max(end, now + 0.06), LEAVE);
+      ends = Math.min(ends, end + 8 * LEAVE);
+      source.stop(ends);
+    }
     this.#playing = this.#playing.filter((p) => p.ends > now);
     this.#playing.push({ source, gain, tied, ends });
   }

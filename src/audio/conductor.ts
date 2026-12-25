@@ -67,7 +67,7 @@ export class Conductor {
       for (const cue of cues) {
         if (cue.at <= this.#read || cue.at > until) continue;
         const wait = Math.max(0, (cue.at - time) / this.#pace);
-        mixer.play(cue, now + wait);
+        mixer.play(cue, now + wait, 0, this.#end(cue, time, now));
       }
       this.#read = Math.max(this.#read, until);
     }
@@ -80,6 +80,11 @@ export class Conductor {
     this.#playing = playing;
   }
 
+  /** When the sound has to fade, on the clock of the speakers. */
+  #end({ until }: Cue, time: number, now: number) {
+    return until === undefined ? undefined : now + Math.max(0, until - time) / this.#pace;
+  }
+
   /** Starts in the middle of what should already be sounding. */
   #join(
     cues: readonly Cue[],
@@ -89,8 +94,10 @@ export class Conductor {
   ) {
     for (const cue of cues) {
       if (cue.at > landed) break;
+      if (cue.until !== undefined && cue.until <= time) continue;
       // After a pause, what rang still rings: only what stopped starts again.
-      if (everything || cue.tied) this.#mixer.play(cue, now, time - cue.at);
+      if (everything || cue.tied)
+        this.#mixer.play(cue, now, time - cue.at, this.#end(cue, time, now));
     }
   }
 }

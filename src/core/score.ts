@@ -18,7 +18,6 @@ import {
 } from './life.ts';
 import { clamp, lerp, logLerp, SUN_TEMPERATURE, smoothstep } from './physics.ts';
 import { FLIGHT, type ProfileStory, RETURN, type Scene, sceneAt, TITLE } from './profile.ts';
-import { hash } from './random.ts';
 import { flashOfLight, replayAt, replayLight, replayTiming } from './replay.ts';
 import { gatherSeconds, NOTICE, scattered } from './stargazers.ts';
 import {
@@ -72,6 +71,8 @@ export interface Cue {
   from?: number;
   /** It leads to something: it stops with the story. */
   tied?: boolean;
+  /** Second of the story when it fades, if it still rings. */
+  until?: number;
 }
 
 export const NOTHING: Mix = {
@@ -304,7 +305,7 @@ export function filmMix(story: ProfileStory, lives: ReadonlyMap<string, Life>, t
 }
 
 export function filmCues(story: ProfileStory, lives: ReadonlyMap<string, Life>): Cue[] {
-  const { scenes, births, finale, stars } = story;
+  const { scenes, finale, stars } = story;
   const cues: Cue[] = [];
   const first = scenes[0];
   if (first) cues.push({ at: TITLE - 0.4, sound: 'wave', level: 0.24 });
@@ -317,8 +318,11 @@ export function filmCues(story: ProfileStory, lives: ReadonlyMap<string, Life>):
     // Too few commits, and nothing lights up. Without them, it is a portrait: it burns.
     const lit = light ? flashOfLight(light) : 0;
     if (light !== null) cues.push({ at: scene.time + lit - CATCH, sound: 'ignite', level: 0.55 });
+    // What a star did must not be heard beside the next one.
+    const own = crowdCues(scene.project.stars, scene.time + NOTICE);
+    if (life) own.push(...replayCues(scene, life));
     cues.push(
-      ...crowdCues(scene.project.stars, scene.time + NOTICE),
+      ...own.map((cue) => ({ ...cue, until: scene.leave })),
       // The camera brushes past the star as it leaves for the next one.
       {
         at: scene.leave + 0.42 - PASSING / rate,
@@ -328,17 +332,9 @@ export function filmCues(story: ProfileStory, lives: ReadonlyMap<string, Life>):
         pan: side * 0.3,
       },
     );
-    if (life) cues.push(...replayCues(scene, life));
   }
-  // The other repositories light up along the way.
-  const visited = new Set<Scene['project']>(scenes.map(({ project }) => project));
-  for (const [i, { project, time }] of births.entries()) {
-    if (visited.has(project)) continue;
-    // Small and far away: a puff, not a blast.
-    const rate = 1.6 + 0.1 * (hash(project.repo) % 8);
-    const pan = 0.8 * Math.sin(i * 2.4);
-    cues.push({ at: time - CATCH / rate, sound: 'ignite', level: 0.1, rate, pan });
-  }
+  // The other repositories light up in silence. There can be hundreds of them, and
+  // together they would cover the star in front of the camera.
   if (first) {
     // The sums appear: a last count, for all the stars of the account together.
     const sums = finale + RETURN * 0.6;

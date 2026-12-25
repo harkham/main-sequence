@@ -213,6 +213,35 @@ describe('the score', () => {
     expect(booms).toHaveLength(heavy.length);
   });
 
+  it('stays quiet between two stars, even with hundreds of repositories', () => {
+    const projects = Array.from(
+      { length: 209 },
+      (_, i): Project => ({
+        kind: 'repo',
+        name: `r${i}`,
+        repo: `a/r${i}`,
+        createdAt: i * 1e9,
+        pushedAt: i * 1e9,
+        archived: false,
+        fork: false,
+        language: null,
+        description: null,
+        stars: i % 20 ? 0 : i,
+      }),
+    );
+    const story = profileStory(projects);
+    const linux = lifeOf('torvalds/linux');
+    const map = new Map(story.scenes.map(({ project }) => [project.repo, linux]));
+    const cues = filmCues(story, map);
+    expect(cues.filter(({ sound }) => sound === 'ignite')).toHaveLength(story.scenes.length);
+    expect(cues.some(({ sound }) => sound === 'boom')).toBe(true);
+    for (const { sound, at, until } of cues) {
+      const scene = story.scenes.find(({ arrive, leave }) => at >= arrive && at < leave);
+      if (!scene || ['ignite', 'pass'].includes(sound)) continue;
+      expect(until, sound).toBe(scene.leave);
+    }
+  });
+
   it('strikes when two projects meet, and lets the picture place them', () => {
     const pairs = [
       ['react/react', 'sveltejs/svelte'],
@@ -264,12 +293,13 @@ describe('the score', () => {
 
 /** Writes down what the desk is asked for, instead of playing it. */
 function rehearse() {
-  const log: { sound: string; at: number; late: number }[] = [];
+  const log: { sound: string; at: number; late: number; end?: number }[] = [];
   const hushed: boolean[] = [];
   const mixer = {
     set() {},
     beat() {},
-    play: ({ sound }: Cue, at: number, late = 0) => log.push({ sound, at, late }),
+    play: ({ sound }: Cue, at: number, late = 0, end?: number) =>
+      log.push({ sound, at, late, end }),
     hush: (_now: number, all: boolean) => hushed.push(all),
   };
   const conductor = new Conductor(mixer as unknown as Mixer);
@@ -302,6 +332,16 @@ describe('the conductor', () => {
       for (const [i, { at }] of log.entries())
         expect(Math.abs(at - (cues[i]?.at ?? 0) / pace - 1 / 60)).toBeLessThan(0.03);
     }
+  });
+
+  it('tells the desk when to fade what a star leaves behind', () => {
+    const boom: Cue[] = [{ at: 2, sound: 'boom', level: 1, until: 4 }];
+    const { log, run } = rehearse();
+    run({ cues: boom }, 0, 3);
+    expect(log[0]?.end).toBeCloseTo(4, 1);
+    // Past that point, a jump does not bring it back.
+    run({ cues: boom }, 5, 6);
+    expect(log).toHaveLength(1);
   });
 
   it('joins what is under way after a jump, and skips what is not', () => {
