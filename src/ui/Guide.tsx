@@ -10,7 +10,10 @@ const READING = [
     'The pace of commits',
     'Its fuel. At the best pace of the project, the star is hot and compact. When commits slow down, it cools and swells into a red giant.',
   ],
-  ['The nine busiest people', 'Its planets, in order of arrival.'],
+  [
+    'The nine busiest people',
+    'Its planets, in order of arrival. Everyone has their own, and it is the same in every repository.',
+  ],
   ['30% of the code deleted in a week', 'A nova, a sudden flash.'],
   ['The main language', 'The colour of the cloud it is born in.'],
   [

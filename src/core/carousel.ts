@@ -3,9 +3,6 @@
 import { smoothstep } from './physics.ts';
 import { planetSize } from './planet.ts';
 
-/** Outer edge of the rings, in radii of the planet. */
-export const RINGS = 1.92;
-
 /** Even the smallest contributor gets a planet worth looking at. */
 export const portraitSize = (commits: number, most: number) =>
   0.68 + 0.32 * planetSize(commits, most);

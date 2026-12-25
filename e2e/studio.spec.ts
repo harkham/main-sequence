@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { planetOf } from '../src/core/planet.ts';
 import { mockGitHub } from './github.ts';
 
 const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click();
@@ -91,6 +92,7 @@ test('goes from planet to planet with the buttons, the keyboard and a drag', asy
     await expect(dots.nth(index)).toHaveAttribute('aria-current', 'true');
     const world = page.locator('.worlds li:not([inert])');
     await expect(world.getByRole('heading')).toHaveText(login);
+    await expect(world.locator('.kind')).toHaveText(planetOf(login).name);
     await expect(world.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
       'href',
       `https://github.com/${login}`,

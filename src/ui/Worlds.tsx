@@ -10,6 +10,7 @@ import {
 import { landing, podium, portraitSize, standAt } from '../core/carousel.ts';
 import { dateOfWeek, formatMonth, plural } from '../core/format.ts';
 import type { Life } from '../core/life.ts';
+import { planetOf } from '../core/planet.ts';
 import type { SpecialView } from '../render/view.ts';
 import { PlanetIcon } from './Planets.tsx';
 import { prefersReducedMotion, type Studio, useStore } from './store.ts';
@@ -211,6 +212,7 @@ export function Worlds({ life, studio }: { life: Life; studio: Studio }) {
           >
             <div className="world">
               <h2>{person.login}</h2>
+              <p className="kind">{planetOf(person.login).name}</p>
               <p>
                 <strong>{plural(person.commits, 'commit')}</strong> to {repo}
               </p>
@@ -251,7 +253,7 @@ export function Worlds({ life, studio }: { life: Life; studio: Studio }) {
               aria-current={i === index}
               onClick={() => go(i)}
             >
-              <PlanetIcon login={login} commits={commits} most={most} />
+              <PlanetIcon login={login} commits={commits} most={most} portrait />
             </button>
           ))}
           <button

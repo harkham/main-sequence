@@ -11,11 +11,12 @@ import {
 } from 'three';
 import { BIRTH, BURN, type Life, type StarState, timeOfWeek } from '../core/life.ts';
 import { blackbody, clamp, smoothstep } from '../core/physics.ts';
-import { planetOf, planetSize } from '../core/planet.ts';
+import { planetSize } from '../core/planet.ts';
+import { hash, random } from '../core/random.ts';
 import type { Contributor } from '../core/types.ts';
 import { holeRadius } from './direction.ts';
-import { NOISE_GLSL } from './noise.ts';
-import { type Feast, fallAt, lastArrival, PLUNGE_GLSL, planetTurn, tideOf } from './plunge.ts';
+import { type Feast, fallAt, lastArrival, planetTurn, tideOf } from './plunge.ts';
+import { globeMaterial, PlanetRing, PlanetSkin } from './world.ts';
 
 const SEGMENTS = 256;
 
@@ -26,71 +27,8 @@ const SEGMENTS = 256;
 const DRAWN_OUT = 2.2;
 const STRONGEST_TIDE = 400;
 
-const planetVertex = /* glsl */ `
-uniform vec3 uPlace;
-uniform float uSize, uTime, uTide;
-varying float vFall;
-varying vec3 vNormalWorld;
-varying vec3 vObject;
-varying vec3 vWorld;
-${PLUNGE_GLSL}
-void main() {
-  vObject = normalize(position);
-  vNormalWorld = normalize(mat3(modelMatrix) * normal);
-  // The hole is at the centre of the orbit.
-  vec3 p = uPlace + position * uSize;
-  float far = length(uPlace);
-  float from = length(p);
-  vec3 fall = plunge(from / far, uTime, uTide, 0.75);
-  // Dust would end as thin as a hair. A stream of gas has some pressure.
-  vec3 centre = uPlace / far;
-  vec3 aim = normalize(centre + (p / from - centre) * pow(max(fall.x, 0.02), -0.25));
-  // It winds around the hole the way it was already going.
-  float c = cos(fall.y), s = sin(fall.y);
-  p = vec3(c * aim.x + s * aim.z, aim.y, c * aim.z - s * aim.x) * from * fall.x;
-  vFall = 1.0 - smoothstep(0.7, 0.97, fall.x);
-  vec4 world = modelMatrix * vec4((p - uPlace) / uSize, 1.0);
-  vWorld = world.xyz;
-  gl_Position = projectionMatrix * viewMatrix * world;
-}`;
-
-const planetFragment = /* glsl */ `
-${NOISE_GLSL}
-uniform vec3 uBase, uAccent, uLight;
-uniform float uSeed, uBands, uPower, uHover, uHole, uTime;
-varying float vFall;
-varying vec3 vNormalWorld;
-varying vec3 vObject;
-varying vec3 vWorld;
-void main() {
-  vec3 p = vObject * vec3(2.4, mix(2.4, 7.0, uBands), 2.4) + uSeed;
-  float n = fbm(p + fbm(p * 0.8) * 1.4);
-  vec3 ground = mix(uBase, uAccent, smoothstep(0.36, 0.64, n));
-  vec3 normal = normalize(vNormalWorld);
-  vec3 toStar = normalize(-vWorld);
-  vec3 toEye = normalize(cameraPosition - vWorld);
-  // The star has a size, so the edge of the night is soft.
-  float day = smoothstep(-0.18, 0.85, dot(normal, toStar));
-  float rim = pow(1.0 - clamp(dot(normal, toEye), 0.0, 1.0), 3.0);
-  vec3 color = ground * uLight * day * uPower;
-  color += mix(uAccent, uLight, 0.5) * rim * (0.05 + day * uPower) * 0.7;
-  // A slender crescent of scattered light on the side facing the star.
-  float air = smoothstep(-0.4, 0.45, dot(normal, toStar));
-  color += mix(uLight, vec3(0.5, 0.78, 1.0), 0.42) * rim * air * uPower;
-  color += ground * (0.035 + 0.5 * uHover) + rim * uHover;
-  float alpha = 1.0;
-  if (uTime > 0.0) {
-    // The tide heats what it tears apart, until it glows like the disc.
-    float r = length(vWorld) / uHole;
-    float heat = vFall * (1.0 - smoothstep(3.0, 9.0, r));
-    vec3 fire = mix(vec3(1.0, 0.7, 0.4) * 3.2, vec3(1.0, 0.22, 0.04), smoothstep(2.5, 7.5, r));
-    color = mix(color, fire * (0.6 + 0.8 * n), heat);
-    // Nothing comes back from the horizon, nor through the picture of the hole.
-    float front = dot(normalize(vWorld), normalize(cameraPosition));
-    alpha = smoothstep(1.0, 2.4, r) * smoothstep(-0.05, mix(0.0, 0.22, vFall), front);
-  }
-  gl_FragColor = vec4(color, alpha);
-}`;
+const SUN = new Vector3();
+const EYE = new Vector3();
 
 const orbitVertex = /* glsl */ `
 uniform vec2 uViewport;
@@ -125,6 +63,9 @@ interface Planet {
   contributor: Contributor;
   orbit: Group;
   body: Mesh<SphereGeometry, ShaderMaterial>;
+  skin: PlanetSkin;
+  ring: PlanetRing;
+  ringGain: { value: number };
   path: Mesh<PlaneGeometry, ShaderMaterial>;
   radius: number;
   distance: number;
@@ -154,6 +95,7 @@ export class PlanetSystem {
   readonly viewport = new Vector2(1, 1);
   readonly #spot = new Vector3();
   #planets: Planet[] = [];
+  #primer: Planet | undefined;
 
   constructor(noise: Data3DTexture) {
     this.#noise = noise;
@@ -164,33 +106,21 @@ export class PlanetSystem {
     const { contributors } = life.history;
     const biggest = Math.max(1, ...contributors.map((c) => c.commits));
     this.#planets = contributors.map((contributor, index) => {
-      const { stray, ground, clouds, next } = planetOf(contributor.login);
+      const skin = new PlanetSkin(this.#noise);
+      skin.wear(contributor.login);
+      const next = random(hash(`orbit/${contributor.login.toLowerCase()}`));
       const radius = 0.05 + 0.13 * planetSize(contributor.commits, biggest);
-      const distance = 3.15 + index * 0.52 + stray * 0.12;
+      const distance = 3.15 + index * 0.52 + next() * 0.12;
+      const light = { value: new Color() };
+      const ringGain = { value: 1 };
+      const ring = new PlanetRing(skin, light, ringGain);
       const body = new Mesh(
         this.#sphere,
-        new ShaderMaterial({
-          vertexShader: planetVertex,
-          fragmentShader: planetFragment,
-          uniforms: {
-            uNoise: { value: this.#noise },
-            uBase: { value: new Color().setHSL(...ground) },
-            uAccent: { value: new Color().setHSL(...clouds) },
-            uLight: { value: new Color() },
-            uSeed: { value: next() * 100 },
-            uBands: { value: radius > 0.12 ? 1 : 0 },
-            uPower: { value: 1 },
-            uHover: { value: 0 },
-            uPlace: { value: new Vector3() },
-            uSize: { value: 1 },
-            uTime: { value: 0 },
-            uTide: { value: 1.5 },
-            uHole: { value: 1 },
-          },
-          // The ones that fall are drawn over the hole, and fade.
-          transparent: life.collapse !== null,
-        }),
+        // The star has a size, so the edge of the night is soft.
+        globeMaterial(skin, light, { softness: 1, ambient: 0.1 }),
       );
+      // The ones that fall are drawn over the hole, and fade.
+      body.material.transparent = life.collapse !== null;
       const path = new Mesh(
         this.#ribbon,
         new ShaderMaterial({
@@ -208,6 +138,7 @@ export class PlanetSystem {
       );
       path.frustumCulled = false;
       body.frustumCulled = false;
+      body.add(ring.mesh);
       const orbit = new Group();
       orbit.rotation.set((next() - 0.5) * 0.16, next() * Math.PI * 2, (next() - 0.5) * 0.16);
       orbit.add(path, body);
@@ -216,6 +147,9 @@ export class PlanetSystem {
         contributor,
         orbit,
         body,
+        skin,
+        ring,
+        ringGain,
         path,
         radius,
         distance,
@@ -246,7 +180,7 @@ export class PlanetSystem {
       (state.remnant ? 0.35 + 0.6 * state.accretion : 0.75 + 0.5 * state.vitality) + flash;
 
     for (const planet of this.#planets) {
-      const { contributor, body, path } = planet;
+      const { contributor, body, path, skin, ring } = planet;
       const age = state.time - planet.arrival;
       const born =
         state.phase === 'nebula'
@@ -256,7 +190,15 @@ export class PlanetSystem {
             : smoothstep(-0.01, 1, clamp(age / 1.15 + 0.02));
       planet.fall = hole && feast ? fallAt(feast.eaten, planet.turn, feast.meal) : 0;
       planet.orbit.visible = born > 0.001 && planet.fall < 1;
-      if (!planet.orbit.visible) continue;
+      if (!planet.orbit.visible) {
+        if (planet === this.#primer) {
+          planet.orbit.visible = true;
+          body.scale.setScalar(0);
+          path.scale.setScalar(0);
+          this.#primer = undefined;
+        }
+        continue;
+      }
 
       const gone = state.week > contributor.lastWeek + 26;
       // Beside a black hole they stay out of its disc.
@@ -276,8 +218,13 @@ export class PlanetSystem {
 
       const active = hovered === contributor.login;
       const b = body.material.uniforms;
-      b.uLight?.value.setRGB(...light);
-      if (b.uPower) b.uPower.value = power * (gone ? 0.45 : 1);
+      b.uLight?.value.setRGB(...light).multiplyScalar(power * (gone ? 0.45 : 1));
+      body.updateWorldMatrix(true, false);
+      skin.turn(clock * 0.12, SUN.copy(body.position).negate(), body.worldToLocal(EYE.copy(eye)));
+      // The tide scatters the rings first.
+      planet.ringGain.value = born * (1 - smoothstep(0, 0.12, planet.fall));
+      ring.mesh.renderOrder = body.renderOrder;
+      ring.update();
       if (b.uHover) b.uHover.value = active ? 1 : 0;
       b.uPlace?.value.copy(body.position);
       if (b.uSize) b.uSize.value = size;
@@ -294,10 +241,18 @@ export class PlanetSystem {
     }
   }
 
+  /**
+   * Draws a planet once, with no size. Some graphics cards only finish a shader when it is
+   * first used, and the picture would freeze just as the star lights up.
+   */
+  prime() {
+    this.#primer = this.#planets[0];
+  }
+
   /** The planets that are still in one piece. */
   views(): PlanetView[] {
     return this.#planets
-      .filter((p) => p.orbit.visible && p.fall === 0)
+      .filter((p) => p.orbit.visible && p.body.scale.x > 0 && p.fall === 0)
       .map(({ contributor, body, arrival, radius }) => ({
         ...contributor,
         arrival,
@@ -307,7 +262,8 @@ export class PlanetSystem {
   }
 
   #clear() {
-    for (const { orbit, body, path } of this.#planets) {
+    for (const { orbit, body, path, ring } of this.#planets) {
+      ring.dispose();
       body.material.dispose();
       path.material.dispose();
       this.group.remove(orbit);

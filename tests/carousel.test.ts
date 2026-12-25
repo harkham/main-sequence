@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { landing, podium, portraitSize, RINGS, standAt } from '../src/core/carousel.ts';
+import { landing, podium, portraitSize, standAt } from '../src/core/carousel.ts';
+import { RINGS } from '../src/core/planet.ts';
 
 const SCREENS = [
   [1920, 1080],

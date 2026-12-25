@@ -478,7 +478,7 @@ export class Engine {
     const target = this.#renderer.getRenderTarget();
     // The colour space of the target is part of the program.
     this.#renderer.setRenderTarget(this.#composer.inputBuffer);
-    void this.#renderer.compileAsync(this.#scene, this.#camera);
+    void this.#renderer.compileAsync(this.#scene, this.#camera).then(() => this.#planets.prime());
     this.#renderer.setRenderTarget(target);
   }
 

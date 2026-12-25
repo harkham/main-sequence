@@ -1,23 +1,16 @@
 import {
-  AdditiveBlending,
-  Color,
   type CubeTexture,
   type Data3DTexture,
-  DoubleSide,
   Group,
-  Mesh,
   PerspectiveCamera,
-  RingGeometry,
-  ShaderMaterial,
-  SphereGeometry,
   Vector3,
   type WebGLRenderer,
 } from 'three';
-import { podium, portraitSize, RINGS, standAt } from '../core/carousel.ts';
+import { podium, portraitSize, standAt } from '../core/carousel.ts';
 import { type DuelFrame, duelOrbit, FALL, growth } from '../core/duel.ts';
 import type { StarState } from '../core/life.ts';
 import { clamp, lerp, smoothstep } from '../core/physics.ts';
-import { hash, random } from '../core/random.ts';
+import { hash } from '../core/random.ts';
 import { gatherSeconds, scattered } from '../core/stargazers.ts';
 import {
   collisionResult,
@@ -31,7 +24,6 @@ import {
   TOUCH,
   touchOf,
 } from '../core/studio.ts';
-import type { Contributor } from '../core/types.ts';
 import {
   Arms,
   burst,
@@ -45,13 +37,13 @@ import {
 } from './collision.ts';
 import { displayRadius, holeRadius, type Rgb, swarmAround } from './direction.ts';
 import { Lens } from './lens.ts';
-import { NOISE_GLSL } from './noise.ts';
 import { Pulsar } from './pulsar.ts';
 import { Siphon } from './siphon.ts';
 import { SKY_GAIN } from './sky.ts';
 import { StarBody, starColors } from './star.ts';
 import { type Lean, Swarm } from './swarm.ts';
 import type { SpecialView } from './view.ts';
+import { PlanetPortrait } from './world.ts';
 
 /** Black holes are drawn smaller here, to leave some room for their discs. */
 const horizon = (state: StarState) => holeRadius(state) * 0.75;
@@ -74,103 +66,6 @@ const place = (distance: number, angle: number, target = new Vector3()) =>
   target.set(distance * Math.cos(angle), 0, -distance * Math.sin(angle));
 
 const between = (a: Rgb, b: Rgb): Rgb => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-
-const worldVertex = `
-varying vec3 vPoint;
-varying vec3 vNormal;
-void main(){
- vPoint=position;
- vNormal=normalMatrix*normal;
- gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-}`;
-const worldFragment = `
-${NOISE_GLSL}
-uniform float uSeed, uGain;
-uniform vec3 uLand;
-varying vec3 vPoint;
-varying vec3 vNormal;
-float relief(vec3 p){
- return fbm(p+fbm(p*1.65)*1.3)+.09*ridge(fbm(p*9.));
-}
-void main(){
- vec3 p=vPoint*2.7+uSeed;
- float h=relief(p);
- float land=smoothstep(.525,.54,h);
- vec3 sea=mix(vec3(.006,.026,.076),vec3(.04,.44,.53),smoothstep(.38,.54,h));
- vec3 ground=mix(vec3(.85,.65,.36),uLand,smoothstep(.53,.57,h));
- ground=mix(ground,vec3(.9,.94,1.),smoothstep(.64,.74,h+.16*pow(abs(vPoint.y),5.)));
- vec3 n=normalize(vNormal);
- vec3 light=normalize(vec3(-.85,.45,.32));
- float sun=dot(n,light);
- float slope=clamp((dFdx(h)-dFdy(h))*12.,-.38,.38)*land;
- vec3 colour=mix(sea,ground,land)*(.055+max(0.,sun+slope));
- float cloud=smoothstep(.58,.73,fbm(p*vec3(2.,5.,2.)+h));
- colour+=cloud*max(.025,sun);
- colour+=(1.-land)*pow(max(0.,dot(n,normalize(light+vec3(0.,0.,1.)))),75.);
- colour+=vec3(.21,.56,1.)*pow(1.-max(0.,n.z),3.)*(.25+smoothstep(-.4,.4,sun));
- gl_FragColor=vec4(colour*uGain,1.);
-}`;
-
-class World {
-  readonly group = new Group();
-  readonly seed = { value: 0 };
-  readonly land = { value: new Color() };
-  readonly gain = { value: 1 };
-  readonly globe: Mesh<SphereGeometry, ShaderMaterial>;
-  readonly rings = new Mesh(
-    new RingGeometry(1.25, RINGS, 192),
-    new ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: DoubleSide,
-      blending: AdditiveBlending,
-      vertexShader: worldVertex,
-      uniforms: { uGain: this.gain },
-      fragmentShader: `uniform float uGain;
-   varying vec3 vPoint;
-   void main(){
-    float r=length(vPoint);
-    float bands=.3+.3*sin(105.*r)+.18*cos(407.*r)+.16*sin(24.*r);
-    float gap=smoothstep(.014,.028,abs(r-1.6));
-    gl_FragColor=vec4(vec3(.87,.75,.56),max(0.,bands)*gap*smoothstep(1.25,1.39,r)*(1.-smoothstep(1.72,1.92,r))*uGain);
-   }`,
-    }),
-  );
-  constructor(noise: Data3DTexture) {
-    this.globe = new Mesh(
-      new SphereGeometry(1, 128, 96),
-      new ShaderMaterial({
-        vertexShader: worldVertex,
-        fragmentShader: worldFragment,
-        uniforms: {
-          uNoise: { value: noise },
-          uSeed: this.seed,
-          uLand: this.land,
-          uGain: this.gain,
-        },
-      }),
-    );
-    this.group.add(this.globe, this.rings);
-  }
-  /** `size` is 1 for the busiest contributor. */
-  draw(p: Contributor, size: number, spin: number, light: number) {
-    this.gain.value = light;
-    const next = random(hash(p.login));
-    next();
-    this.land.value.setHSL(next(), 0.54, 0.29);
-    this.seed.value = next() * 100;
-    this.rings.rotation.set(1.33, 0, 0);
-    this.group.rotateZ(next() * 0.85 - 0.4);
-    this.globe.rotation.y = spin;
-    this.group.scale.setScalar(size);
-  }
-  dispose() {
-    for (const mesh of [this.globe, this.rings]) {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-    }
-  }
-}
 
 /** As many as can be in sight at once, on the way from one to the next. */
 const WORLDS = 4;
@@ -195,7 +90,7 @@ export class Observatory {
   readonly #b: StarBody;
   /** The GitHub stars of each repository. The first one also draws those of the result. */
   readonly #swarms: readonly [Swarm, Swarm];
-  readonly #worlds: readonly World[];
+  readonly #worlds: readonly PlanetPortrait[];
   readonly #lens: Lens;
   readonly #fireball: Fireball;
   readonly #streaks = new Streaks();
@@ -219,7 +114,7 @@ export class Observatory {
     this.#a = new StarBody(noise);
     this.#b = new StarBody(noise);
     this.#swarms = [new Swarm(noise), new Swarm(noise)];
-    this.#worlds = Array.from({ length: WORLDS }, () => new World(noise));
+    this.#worlds = Array.from({ length: WORLDS }, () => new PlanetPortrait(noise));
     this.#lens = new Lens(noise, sky, small ? 90 : 120, SKY_GAIN);
     this.#fireball = new Fireball(noise, small ? 44 : 64);
     this.#wave = new Wave(noise);
@@ -309,7 +204,8 @@ export class Observatory {
       group.position.z = -distance * away - approach;
       camera.localToWorld(group.position);
       group.quaternion.copy(camera.quaternion);
-      world.draw(person, portraitSize(person.commits, most), clock * 0.13 + 0.8 * turn, light);
+      const size = portraitSize(person.commits, most);
+      world.draw(person.login, size, clock * 0.05 + 0.8 * turn, light, camera.position);
     }
   }
 
