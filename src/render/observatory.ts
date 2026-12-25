@@ -177,6 +177,10 @@ const WORLDS = 4;
 
 /** Height of the camera above the orbit, in radians. */
 const ABOVE = 0.583;
+/** Heights of the picture that a length of 1 takes up, at a distance of 1. */
+const ZOOM = 1.64;
+/** Where the words of a duel begin, in heights from the top. */
+const WORDS = 0.66;
 /** The rings of the two repositories mirror each other. */
 const LEANS: readonly [Lean, Lean] = [
   { open: 0.3, side: 0.34, turn: 0 },
@@ -391,7 +395,7 @@ export class Observatory {
     const low = gravity ? 0.17 : tidal ? 0.5 : 0.36;
     const last = gravity ? 0.26 : tidal ? 0.24 : 0.2;
     const sway = frame && !reduced ? 0.09 * Math.sin(0.21 * film) * (1 - inwards) : 0;
-    const above = lerp(lerp(rest, low, inwards), last, retreat) + sway;
+    const raised = lerp(lerp(rest, low, inwards), last, retreat) + sway;
     // The words of a duel take more room below the stars.
     const shift = frame
       ? 0.125
@@ -400,6 +404,24 @@ export class Observatory {
         : calm
           ? 0.09
           : lerp(0.09, 0.1, smoothstep(0, 1.3, time));
+    // The star that loses swings far in front. Seen from lower down, it stays clear of the words.
+    let above = raised;
+    if (frame) {
+      const bottom = (angle: number) =>
+        Math.max(
+          ...[now.left, now.right].map((side, i) => {
+            const reach = Math.abs(side) * Math.sin(angle) + sizes[i ? 1 : 0].extent;
+            return 0.5 - shift + (ZOOM * reach) / (range - Math.abs(side) * Math.cos(angle));
+          }),
+        );
+      let clear = Math.min(0.18, raised);
+      for (let i = 0; i < 16 && bottom(above) > WORDS - 0.03; i++) {
+        const middle = (clear + above) / 2;
+        if (bottom(middle) > WORDS - 0.03) above = middle;
+        else clear = middle;
+      }
+      above = lerp(above, raised, inwards);
+    }
     this.#aim(w, h, calm ? 0 : yaw(reduced && frame ? time : film), above, range, shift);
 
     const peak = smoothstep(-0.4, 0, age) * Math.exp(-after * 4.2);
@@ -465,7 +487,7 @@ export class Observatory {
       for (const [index, position] of [first, second].entries()) {
         const distance = depths[index] ?? 1;
         const p = this.#offset.copy(position).project(this.camera);
-        const size = (sizes[index ? 1 : 0].extent * h * 1.64) / distance;
+        const size = (sizes[index ? 1 : 0].extent * h * ZOOM) / distance;
         const x = clamp(((1 + p.x) * w) / 2, 50, w - 50);
         const y = ((1 - p.y) * h) / 2;
         if (calm) view.place(index, x, y + size + 9, 1);
@@ -473,7 +495,8 @@ export class Observatory {
           // Under the star in front, over the one behind: no name lands on the other star.
           const near = clamp(((depths[1 - index] ?? 1) - distance) / 1.1, -1, 1);
           const gap = near > 0 ? near * (size + 9) : near * (size + 9) - 26;
-          view.place(index, x, y + gap, smoothstep(0.3, 0.75, Math.abs(near)));
+          const top = Math.min(y + gap, WORDS * h - 28);
+          view.place(index, x, top, smoothstep(0.3, 0.75, Math.abs(near)));
         }
       }
     }
