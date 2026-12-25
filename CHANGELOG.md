@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/harkham/main-sequence/compare/v0.18.0...v0.19.0) (2026-12-25)
+
+
+### Features
+
+* visit the ten largest repositories in a film, and show a whole account in its galaxy ([897b58f](https://github.com/harkham/main-sequence/commit/897b58f4d6ecfec9e50c59755b7be918850f0cd1))
+
+
+### Bug fixes
+
+* stop sounds that went on between two stars of a film ([aaf9645](https://github.com/harkham/main-sequence/commit/aaf9645fb9d89939912c1ada9e174ce934002518))
+
 ## [0.18.0](https://github.com/harkham/main-sequence/compare/v0.17.1...v0.18.0) (2026-12-25)
 
 
