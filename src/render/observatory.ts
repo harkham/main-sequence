@@ -61,6 +61,13 @@ interface Size {
   grown: number;
 }
 
+/** Where the name of a star goes, in CSS pixels, and how far the star is. */
+interface Spot {
+  depth: number;
+  x: number;
+  top: number;
+}
+
 /** A point of the orbital plane. The camera never sees it from below. */
 const place = (distance: number, angle: number, target = new Vector3()) =>
   target.set(distance * Math.cos(angle), 0, -distance * Math.sin(angle));
@@ -379,22 +386,29 @@ export class Observatory {
       this.#wave.mesh.position.copy(side ? second : first);
     }
     if (calm || frame) {
-      const depths = [first, second].map((position) => this.camera.position.distanceTo(position));
-      for (const [index, position] of [first, second].entries()) {
-        const distance = depths[index] ?? 1;
+      const spots = [first, second].map((position, index) => {
+        const depth = this.camera.position.distanceTo(position);
         const p = this.#offset.copy(position).project(this.camera);
-        const size = (sizes[index ? 1 : 0].extent * h * ZOOM) / distance;
+        const size = (sizes[index ? 1 : 0].extent * h * ZOOM) / depth;
         const x = clamp(((1 + p.x) * w) / 2, 50, w - 50);
         const y = ((1 - p.y) * h) / 2;
-        if (calm) view.place(index, x, y + size + 9, 1);
-        else {
-          // Under the star in front, over the one behind: no name lands on the other star.
-          const near = clamp(((depths[1 - index] ?? 1) - distance) / 1.1, -1, 1);
-          const gap = near > 0 ? near * (size + 9) : near * (size + 9) - 26;
-          const top = Math.min(y + gap, WORDS * h - 28);
-          view.place(index, x, top, smoothstep(0.3, 0.75, Math.abs(near)));
-        }
+        // Always over its star in a duel: a name that changes sides is hard to follow.
+        return { depth, x, top: calm ? y + size + 9 : y - size - 35 };
+      });
+      const [one, two] = spots as [Spot, Spot];
+      if (!calm) {
+        // When one star passes the other, the name of the one behind makes room.
+        const [front, back] = one.depth < two.depth ? [one, two] : [two, one];
+        const wide = Math.min(135, w / 4);
+        const crossing =
+          (1 - smoothstep(wide, 1.4 * wide, Math.abs(one.x - two.x))) *
+          smoothstep(0, 0.5, back.depth - front.depth);
+        back.top = lerp(back.top, Math.min(back.top, front.top - 28), crossing);
       }
+      // They leave before the stars turn too fast to read them.
+      const shown = calm ? 1 : 1 - smoothstep(1.5, 3, film);
+      view.place(0, one.x, one.top, shown);
+      view.place(1, two.x, two.top, shown);
     }
     if (!calm) {
       if (!gravity && !tidal && !(hunted && age < 0)) {
