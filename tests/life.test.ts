@@ -13,7 +13,16 @@ import {
   timeOfWeek,
   weekAtTime,
 } from '../src/core/life.ts';
-import { captionAt, forecast, readings } from '../src/core/narrative.ts';
+import {
+  captionAt,
+  forecast,
+  portraitCaption,
+  readings,
+  replayCaption,
+} from '../src/core/narrative.ts';
+import { profileStory } from '../src/core/profile.ts';
+import { replayAt } from '../src/core/replay.ts';
+import { settledAfter } from '../src/core/stargazers.ts';
 import { WEEK } from '../src/core/types.ts';
 import { displayRadius, holeRadius } from '../src/render/direction.ts';
 import { impacts } from '../src/render/streams.ts';
@@ -345,5 +354,76 @@ describe('pace', () => {
   it('counts the commits that GitHub cannot attribute', () => {
     const life = buildLife(history(weeks(10, 10), { totalCommits: 400 }));
     expect(stateAt(life, life.duration).commits).toBe(400);
+  });
+});
+
+describe('the sentences of the film', () => {
+  /** What is written beside a star, from its first commit until the camera has left. */
+  function subtitles(source: ReturnType<typeof history>) {
+    const life = buildLife(source);
+    const last = source.commits.findLastIndex((c) => c > 0);
+    const [scene] = profileStory(
+      [
+        {
+          kind: 'repo',
+          name: 'a',
+          repo: source.repo,
+          createdAt: source.startWeek * 1000,
+          pushedAt: (source.startWeek + last * WEEK) * 1000,
+          archived: source.archived,
+          fork: false,
+          language: null,
+          description: null,
+          stars: source.stars,
+        },
+      ],
+      source.fetchedAt * 1000,
+    ).scenes;
+    if (!scene) throw new Error('One scene expected');
+    const shown: { text: string; seconds: number }[] = [];
+    for (let t = scene.time + settledAfter(source.stars); t < scene.leave + 0.45; t += 1 / 60) {
+      const text = replayCaption(life, replayAt(scene, life, t));
+      if (shown.at(-1)?.text !== text) shown.push({ text, seconds: 0 });
+      const current = shown.at(-1);
+      if (current) current.seconds += 1 / 60;
+    }
+    return shown;
+  }
+
+  it('leave the time to read why a star ends', () => {
+    for (const source of recorded) {
+      const shown = subtitles(source);
+      expect(shown.length, source.repo).toBeLessThanOrEqual(2);
+      const { text, seconds } = shown.at(-1) ?? { text: '', seconds: 0 };
+      expect(text).not.toMatch(/undefined|NaN|Invalid/);
+      // Letters per second. Faster than film subtitles, but the date is on the page too.
+      expect(text.length / seconds, `${source.repo}: ${text}`).toBeLessThan(33);
+    }
+  });
+
+  it('say what happened', () => {
+    const end = (repo: string) => {
+      const source = recorded.find((h) => h.repo === repo);
+      if (!source) throw new Error(repo);
+      return subtitles(source).at(-1)?.text;
+    };
+    expect(end('atom/atom')).toBe(
+      'Archived, with no commit since November 2022. Out of fuel, the core collapses.',
+    );
+    expect(end('request/request')).toMatch(/^No commit since February 2020\. .* sheds its layers/);
+    expect(end('torvalds/linux')).toMatch(/collapses under its own weight/);
+    expect(subtitles(history(weeks(20, 9))).map(({ text }) => text)).toEqual([
+      'Commits keep coming. The core burns hot and steady.',
+    ]);
+  });
+
+  it('explain a star without commits by its last push', () => {
+    const now = Date.UTC(2026, 11, 25);
+    const caption = (pushedAt: number | null, archived = false) =>
+      portraitCaption({ archived, pushedAt }, now);
+    expect(caption(Date.UTC(2018, 4, 14))).toContain('swells and cools');
+    expect(caption(Date.UTC(2026, 11, 1))).toContain('Recent work');
+    expect(caption(Date.UTC(2026, 11, 1), true)).toContain('Archived');
+    expect(caption(null)).toBeNull();
   });
 });

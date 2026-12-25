@@ -97,7 +97,7 @@ describe('GitHub stars', () => {
       expect(gazersAt(stars, settled - NOTICE)).toBe(stars);
       expect(replayAt(scene, life, scene.time + settled - 0.01).commits).toBe(0);
       expect(replayAt(scene, life, scene.leave).commits).toBe(13);
-      expect(scene.leave - scene.time - settled).toBeCloseTo(5.45);
+      expect(scene.leave - scene.time - settled).toBeCloseTo(3.8);
     }
   });
 });

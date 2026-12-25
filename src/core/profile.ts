@@ -25,14 +25,14 @@ export const MOST_SCENES = 10;
 /** Seconds in front of the whole galaxy, before the dive and after the return. */
 export const TITLE = 2;
 const DIVE = 3.4;
-export const FLIGHT = 2.3;
+export const FLIGHT = 2;
 export const RETURN = 5.5;
 /** Seconds into the return when every star is lit, and the sums appear. */
 export const GATHERED = RETURN * 0.55;
 const LAST_SHOT = 3.5;
 /** Seconds for the whole life of a star to go by. An ending takes a little longer. */
-const VISIT = 5.45;
-const ENDING = 2.4;
+const VISIT = 3.8;
+const ENDING = 2;
 const YEAR = 365 * 86_400_000;
 
 const span = ({ createdAt, pushedAt }: Project) => Math.max(0, (pushedAt ?? 0) - (createdAt ?? 0));

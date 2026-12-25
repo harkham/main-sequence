@@ -7,7 +7,7 @@ import {
   formatTemperature,
   plural,
 } from './format.ts';
-import { BIRTH, isSparse, type Life, type StarState } from './life.ts';
+import { BIRTH, BURN, isSparse, type Life, type StarState } from './life.ts';
 import {
   BLACK_HOLE_MASS,
   commitsFromMass,
@@ -117,6 +117,48 @@ export function captionAt(life: Life, state: StarState): Caption {
           : remnantText(life),
       };
   }
+}
+
+const FILM_ENDINGS: Record<Remnant, string> = {
+  'white-dwarf': 'Out of fuel, the star sheds its layers.',
+  'neutron-star': 'Out of fuel, the core collapses.',
+  'black-hole': 'Nothing feeds the black hole any more.',
+};
+
+/**
+ * Why the star looks the way it does, for the film. A whole life goes by in a few
+ * seconds there, so this says two things at most, short enough to be read in time.
+ */
+export function replayCaption(life: Life, state: StarState): string {
+  const { history, collapse, tracks, endWeek } = life;
+  if (!life.light) return nebulaText(life, state);
+  const last = history.commits.findLastIndex((c) => c > 0);
+  if (life.dead && (state.week >= last + 1 || state.time > BIRTH + BURN)) {
+    const since = `no commit since ${formatMonth(dateOfWeek(history.startWeek, last))}`;
+    return `${history.archived ? `Archived, with ${since}` : `N${since.slice(1)}`}. ${FILM_ENDINGS[life.fate]}`;
+  }
+  if (collapse && (state.phase === 'swelling' || state.implosion > 0 || state.remnant))
+    return `Past ${formatCount(commitsFromMass(BLACK_HOLE_MASS))} commits, the core collapses under its own weight.`;
+  const pace = tracks.vitality[endWeek] ?? 0;
+  if (!life.dead && !collapse && pace > 0.62)
+    return 'Commits keep coming. The core burns hot and steady.';
+  if (life.dead || collapse || state.week < 0.4 * endWeek)
+    return 'Each commit is fuel. The star grows and burns hotter.';
+  return pace > 0.3
+    ? 'Commits arrive less often than before. The star swells and cools.'
+    : 'Commits have slowed to a trickle. The star swells and cools.';
+}
+
+/** The same for a star whose commits are unknown: all we have is the last push. */
+export function portraitCaption(
+  { archived, pushedAt }: { archived: boolean; pushedAt: number | null },
+  now = Date.now(),
+): string | null {
+  if (archived) return 'Archived. Only the bare core of the star is left.';
+  if (pushedAt === null) return null;
+  return now - pushedAt > 365 * 86_400_000
+    ? 'No new work for over a year. The star swells and cools.'
+    : 'Recent work keeps the star burning.';
 }
 
 function nebulaText(life: Life, state: StarState): string {

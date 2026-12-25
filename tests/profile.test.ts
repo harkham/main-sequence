@@ -56,7 +56,7 @@ describe('account film', () => {
     expect(story.births).toHaveLength(1401);
     expect(times).toEqual([...times].sort((a, b) => a - b));
     expect(times[0]).toBeGreaterThan(0);
-    expect(story.duration).toBeLessThan(120);
+    expect(story.duration).toBeLessThan(100);
     expect(story.scenes).toHaveLength(MOST_SCENES);
     const visited = story.scenes.map((scene) => scene.project.name);
     expect(visited).toContain('famous');
@@ -137,7 +137,7 @@ describe('a life replayed in one visit', () => {
       return swallowedPlanets(life, state, replayFeast(life, state));
     };
     // Half-way through the commits, which wait for the GitHub stars.
-    const half = scene.time + settledAfter(scene.project.stars) + 2.7;
+    const half = scene.time + settledAfter(scene.project.stars) + 1.9;
     const middle = lost(half);
     expect(middle).toBeGreaterThan(0);
     expect(middle).toBeLessThan(linux.contributors.length);

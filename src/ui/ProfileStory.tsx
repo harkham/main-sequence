@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { formatCount, plural } from '../core/format.ts';
 import { buildLife, type Life } from '../core/life.ts';
+import { portraitCaption } from '../core/narrative.ts';
 import { smoothstep } from '../core/physics.ts';
 import {
   dateAt,
@@ -144,6 +145,7 @@ export function ProfileStory({ view }: { view: Profile }) {
                 <p className="progress-line">
                   <StarCount total={stars} shown={shown} />
                 </p>
+                <p className="why">{portraitCaption(scene.project)}</p>
                 <p className="language">
                   {scene.project.language && (
                     <span>

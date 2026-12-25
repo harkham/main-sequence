@@ -203,6 +203,7 @@
   }
   .commit-count,
   .stage-name,
+  .why,
   .readings,
   .band,
   .language {
@@ -228,6 +229,17 @@
   letter-spacing: -0.03em;
   line-height: 1.2;
   color: var(--starlight);
+}
+.why {
+  margin-bottom: 10px;
+  max-width: 44ch;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+/* Two lines at all times, or the readings would jump from one sentence to the next. */
+.replay .why {
+  min-height: 3em;
 }
 .replay .readings {
   gap: 2px;
@@ -366,8 +378,11 @@
   .milestone .star-count {
     transition: transform 0.6s cubic-bezier(0.3, 0, 0.1, 1);
   }
-  .milestone :is(.commit-count, .stage-name, .readings, .band, .language) {
+  .milestone :is(.commit-count, .stage-name, .why, .readings, .band, .language) {
     transition: opacity 0.5s;
+  }
+  .why {
+    animation: arise 0.4s ease-out;
   }
   .recap,
   .calendar {
@@ -375,6 +390,11 @@
   }
 }
 @keyframes develop {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes arise {
   from {
     opacity: 0;
   }
@@ -434,6 +454,11 @@
   }
   .replay .meaning {
     display: none;
+  }
+  .why {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    margin-bottom: 6px;
   }
   .replay .band {
     height: 22px;
@@ -499,11 +524,22 @@
   .replay .meaning {
     display: none;
   }
+  .why {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    margin-bottom: 6px;
+  }
   .replay .band {
     height: 22px;
     margin-top: 8px;
   }
   .recap-numbers b {
     font-size: clamp(2rem, 7vh, 4.6rem);
+  }
+}
+@media (max-width: 359px) {
+  /* No room left above the buttons. */
+  .replay .band {
+    display: none;
   }
 }

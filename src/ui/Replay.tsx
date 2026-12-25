@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Life, StarState } from '../core/life.ts';
-import { readings, stageName } from '../core/narrative.ts';
+import { readings, replayCaption, stageName } from '../core/narrative.ts';
 import { toCss } from '../core/physics.ts';
 import { starlight } from '../core/spectrum.ts';
 import { replayFeast, swallowedPlanets } from '../render/plunge.ts';
@@ -22,12 +22,17 @@ export function Replay({
   const lost = swallowedPlanets(life, star, replayFeast(life, star));
   // An event goes by in a blink. The last one stays until the next.
   const event = life.events.findLast((e) => e.at <= star.time && e.kind !== 'ignition');
+  const why = replayCaption(life, star);
   return (
     <div className="replay" style={{ '--starlight': toCss(starlight(star)) } as CSSProperties}>
       <ProgressLine life={life} star={star} stars={stars} shown={shown} />
       <p className="stage-name">
         <b>{stageName(life, star)}</b>
-        <span>{event?.title}</span>
+        {/* The sentence below already says how it ends. */}
+        <span>{event?.kind !== 'collapse' && event?.title}</span>
+      </p>
+      <p className="why" key={why}>
+        {why}
       </p>
       <dl className="readings">
         {readings(life, star, lost).map(({ label, value, meaning }) => (

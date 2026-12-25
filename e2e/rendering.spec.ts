@@ -159,7 +159,7 @@ test('replays a massive star and its planets in the account film', async ({ page
   await seek(7.3);
   await expect(page.locator('.star-count strong')).toHaveText(/^[1-9]\d{0,2}$/);
   await expect(page.locator('.commit-count strong')).toHaveText('0');
-  await seek(10.7);
+  await seek(10.2);
   await expect(page.locator('.star-count')).toHaveText('1,000 GitHub stars today');
   const planets = page
     .locator('.replay .readings div')
@@ -168,10 +168,10 @@ test('replays a massive star and its planets in the account film', async ({ page
     .first();
   await expect(planets).toHaveText(/^[1-8]$/);
   const middle = await page.locator('.commit-count strong').innerText();
-  await seek(13.5);
+  await seek(11.9);
   await expect(planets).toHaveText('0');
   await expect(page.locator('.commit-count strong')).not.toHaveText(middle);
-  await seek(10.7);
+  await seek(10.2);
   await expect(page.locator('.commit-count strong')).toHaveText(middle);
   await page.evaluate(
     () =>
@@ -184,7 +184,7 @@ test('replays a massive star and its planets in the account film', async ({ page
 
 for (const [shot, seconds] of [
   ['the first star of an account', '8'],
-  ['the flight to the next star', '13.6'],
+  ['the flight to the next star', '12.2'],
   ['the whole galaxy', '999'],
 ] as const) {
   test(`draws ${shot}`, async ({ page }) => {
