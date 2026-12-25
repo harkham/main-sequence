@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
 import { planetOf } from '../src/core/planet.ts';
+import { expect, type Page, test } from './browser.ts';
 import { mockGitHub } from './github.ts';
 
 const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click();

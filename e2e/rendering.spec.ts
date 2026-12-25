@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './browser.ts';
 
 // Build servers draw without a graphics card: it takes long, and proves nothing.
 test.setTimeout(150_000);

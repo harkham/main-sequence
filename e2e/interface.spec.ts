@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
 import manifest from '../package.json' with { type: 'json' };
+import { expect, type Page, test } from './browser.ts';
 import { mockGitHub } from './github.ts';
 
 const field = (page: Page) => page.getByRole('combobox', { name: 'GitHub username or repository' });
@@ -386,7 +386,7 @@ test.describe('the sound', () => {
     await expect.poll(() => state(page)).toBe('suspended');
   });
 
-  test('has a volume, and remembers it', async ({ page }) => {
+  test('has a volume, and remembers it', async ({ page, browserName }) => {
     await listen(page);
     await page.goto('./?repo=torvalds/linux&t=30');
     const button = page.getByRole('button', { name: 'Sound' });
@@ -398,7 +398,8 @@ test.describe('the sound', () => {
     await expect.poll(() => level(page), { timeout: 20_000 }).toBeGreaterThan(0.01);
 
     // The keyboard reaches it from the button.
-    await button.press('Tab');
+    // Safari only stops at every control with Option, unless its settings say otherwise.
+    await button.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
     await expect(volume).toBeFocused();
     await volume.press('Home');
     await expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -466,6 +467,21 @@ test.describe('for everyone', () => {
   test('says so when WebGL is missing, and still works', async ({ page }) => {
     await page.goto('./?repo=atom/atom');
     await expect(page.getByRole('alert')).toContainText('WebGL 2 is turned off');
+  });
+
+  test('offers a way out when a part of the page cannot load', async ({ page }) => {
+    const studio = '**/assets/Studio-*.js';
+    await page.route(studio, (route) => route.abort());
+    await page.goto('./?repo=atom/atom');
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Lost contact with the star');
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+    await page.unroute(studio);
+    await page.getByRole('button', { name: 'Reload the page' }).click();
+    await expect(name(page)).toContainText('atom');
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Download card' })).toBeVisible();
   });
 
   test('shows the end without playing when motion is unwelcome', async ({ page }) => {

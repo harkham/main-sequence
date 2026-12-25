@@ -6,8 +6,12 @@ You need Node 22.18 or later, and [pnpm](https://pnpm.io).
 pnpm install       # also installs the hook that checks commit messages
 pnpm dev           # the app, on http://localhost:5173
 pnpm check         # lint, types, unit tests: a few seconds
-pnpm e2e           # browser tests (once: pnpm exec playwright install chromium)
+pnpm e2e           # browser tests (once: pnpm exec playwright install)
+pnpm size          # after pnpm build: how much code a visitor downloads
 ```
+
+The interface is tested in Chromium, Firefox and WebKit, the engine of Safari. The
+3D is tested in Chromium. For one browser: `pnpm e2e --project=interface-safari`.
 
 ## Commit messages
 

@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 /** Not Vite's default, which another project may be using. */
 const PORT = 4617;
 
-export default defineConfig({
+export default defineConfig<{ webgl: boolean }>({
   testDir: 'e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -17,15 +17,28 @@ export default defineConfig({
     reuseExistingServer: false,
   },
   projects: [
+    // Without WebGL these tests are fast on any machine, and prove that the page
+    // does not depend on it.
     {
-      // Without WebGL these tests are fast on any machine, and prove that the
-      // page does not depend on it.
       name: 'interface',
       testIgnore: 'rendering.spec.ts',
       use: {
         ...devices['Desktop Chrome'],
         launchOptions: { args: ['--disable-3d-apis'] },
       },
+    },
+    {
+      name: 'interface-firefox',
+      testIgnore: 'rendering.spec.ts',
+      use: {
+        ...devices['Desktop Firefox'],
+        launchOptions: { firefoxUserPrefs: { 'webgl.disabled': true } },
+      },
+    },
+    {
+      name: 'interface-safari',
+      testIgnore: 'rendering.spec.ts',
+      use: { ...devices['Desktop Safari'], webgl: false },
     },
     {
       name: 'rendering',

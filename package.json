@@ -21,6 +21,7 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "e2e": "playwright test",
+    "size": "node scripts/size.ts",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
     "snapshot": "node scripts/snapshot.ts",
     "card": "node scripts/card.ts",
