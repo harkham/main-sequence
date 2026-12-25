@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.1](https://github.com/harkham/main-sequence/compare/v0.17.0...v0.17.1) (2026-12-25)
+
+
+### Bug fixes
+
+* keep the stars of a duel clear of its text ([9f65d09](https://github.com/harkham/main-sequence/commit/9f65d09c744fd91a7ef6162a32f797a963070359))
+* play the pair that was typed while another one was loading ([6a77875](https://github.com/harkham/main-sequence/commit/6a77875dd00c613da01111efcc5079bf4c0eada8))
+
 ## [0.17.0](https://github.com/harkham/main-sequence/compare/v0.16.0...v0.17.0) (2026-12-25)
 
 
