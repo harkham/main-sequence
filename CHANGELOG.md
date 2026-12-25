@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.18.0](https://github.com/harkham/main-sequence/compare/v0.17.1...v0.18.0) (2026-12-25)
+
+
+### Features
+
+* give everyone a planet of their own ([27a737f](https://github.com/harkham/main-sequence/commit/27a737f85d2ab4e7d6e7efefc65f592ad1df2af9))
+* share a star as a picture card ([8a2ff52](https://github.com/harkham/main-sequence/commit/8a2ff520c291e833f94a5430c4b83a114e6e3be3))
+
+
+### Bug fixes
+
+* keep the controls of a duel visible in full screen in Safari ([545289c](https://github.com/harkham/main-sequence/commit/545289c8852964bf8fd1070243c1ff0895e723da))
+* keep the names of a duel above their stars ([8bfc36f](https://github.com/harkham/main-sequence/commit/8bfc36fb2fc6f9a46e02a5088d12886f8adc354e))
+* set the state of the star straight on the sky ([f222866](https://github.com/harkham/main-sequence/commit/f222866b26a8e1c648a03fe9f8cde7f058010723))
+* take the copy link button out of the header ([75c1d0d](https://github.com/harkham/main-sequence/commit/75c1d0d3b7dfb0eee636ae1255ff7b357d4ad594))
+
 ## [0.17.1](https://github.com/harkham/main-sequence/compare/v0.17.0...v0.17.1) (2026-12-25)
 
 
